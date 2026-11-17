@@ -13,9 +13,8 @@ vi.mock('../auth/SupabaseAuthProvider', () => ({ useAuth: () => auth }));
 import {
   assessmentPatchRequestSchema,
   emptyCopmGoal,
-  SURVEY_SHEET_COLUMNS,
-  SURVEY_SHEET_HEADER,
-  type SurveySheetHeader,
+  SURVEY_TROUBLE_COLUMNS,
+  SURVEY_WANT_COLUMNS,
   type AssessmentData,
 } from '@papamo/shared';
 import { render } from '@testing-library/react';
@@ -178,30 +177,30 @@ describe('アセスメント入力', () => {
     fireEvent.click(await screen.findByRole('button', { name: '事前アンケートから取り込む' }));
 
     const dialog = screen.getByRole('dialog', { name: '事前アンケートから取り込む' });
-    fireEvent.change(within(dialog).getByLabelText('コピーした回答の行'), { target: { value: surveyRow() } });
+    fireEvent.change(within(dialog).getByLabelText('コピーした回答のセル'), { target: { value: surveyRow() } });
 
     const preview = within(dialog).getByRole('region', { name: '取り込む内容' });
-    expect(preview).toHaveTextContent('回答したお子さまゆい2026/10/01 10:15:30 回答');
     expect(preview).toHaveTextContent('取り込み先ゆいちゃんの第1回アセスメント');
     expect(preview).toHaveTextContent('お困りごと姿勢がすぐ崩れる／机に伏せる・寝転がる、ボールを投げる・受けるのが苦手');
-    expect(preview).toHaveTextContent('目標に追加球技が上手になる、階段をスムーズに昇り降りできるようになりたい');
+    expect(preview).toHaveTextContent('目標に追加球技が上手になる、姿勢よく座れるようになる');
+    expect(preview).not.toHaveTextContent('取り込まない回答');
     fireEvent.click(within(dialog).getByRole('button', { name: 'この内容で取り込む' }));
 
     const troubles = screen.getByRole('region', { name: '3.お子さまのお困りごと' });
     expect(within(troubles).getByRole('checkbox', { name: /ボールを投げる・受けるのが苦手/ })).toBeChecked();
     const goals = screen.getByRole('region', { name: '4.ご家族・本人の目標' });
     expect(within(goals).getByRole('textbox', { name: '目標 1' })).toHaveValue('球技が上手になる');
-    expect(within(goals).getByRole('textbox', { name: '目標 2' })).toHaveValue('階段をスムーズに昇り降りできるようになりたい');
+    expect(within(goals).getByRole('textbox', { name: '目標 2' })).toHaveValue('姿勢よく座れるようになる');
     expect(within(goals).getByRole('textbox', { name: '目標 1' })).toHaveAccessibleDescription(/候補：.*球技が上手になる/);
-    expect(within(goals).getByRole('textbox', { name: '目標 2' })).not.toHaveAccessibleDescription();
+    expect(within(goals).getByRole('textbox', { name: '目標 2' })).toHaveAccessibleDescription(/候補：.*姿勢よく座れるようになる/);
 
     await waitFor(() => {
       const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
       const body = assessmentPatchRequestSchema.parse(JSON.parse(String(patchCall?.[1]?.body)));
       expect(body.data.troubles).toEqual(['姿勢がすぐ崩れる／机に伏せる・寝転がる', 'ボールを投げる・受けるのが苦手']);
-      expect(body.data.copm?.map(({ text }) => text)).toEqual(['球技が上手になる', '階段をスムーズに昇り降りできるようになりたい']);
-      // 選んだ項目から入れた行だけが候補を持つ。
-      expect(body.data.copm?.map(({ wantId }) => wantId)).toEqual(['w9', undefined]);
+      expect(body.data.copm?.map(({ text }) => text)).toEqual(['球技が上手になる', '姿勢よく座れるようになる']);
+      // 選んだ項目から入れた行は、その候補を持つ。
+      expect(body.data.copm?.map(({ wantId }) => wantId)).toEqual(['w9', 'w18']);
       expect(body.data).not.toHaveProperty('wants');
     }, { timeout: 2000 });
   });
@@ -213,7 +212,7 @@ describe('アセスメント入力', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '事前アンケートから取り込む' }));
     const dialog = screen.getByRole('dialog', { name: '事前アンケートから取り込む' });
-    fireEvent.change(within(dialog).getByLabelText('コピーした回答の行'), { target: { value: surveyRow() } });
+    fireEvent.change(within(dialog).getByLabelText('コピーした回答のセル'), { target: { value: surveyRow() } });
     // 手で入れた内容が置き換わることは、取り込む前に知らせる。
     expect(within(dialog).getByRole('region', { name: '取り込む内容' })).toHaveTextContent('いま入力されているお困りごとは、この回答で置き換わります。');
     fireEvent.click(within(dialog).getByRole('button', { name: 'この内容で取り込む' }));
@@ -225,19 +224,40 @@ describe('アセスメント入力', () => {
     expect(screen.queryByRole('textbox', { name: '目標 1' })).not.toBeInTheDocument();
   });
 
-  it('行の一部だけのコピーは止め、選択肢に無い回答は取り込む前に示す', async () => {
+  it('9つのセルでない貼り付けは止め、選択肢に無い回答は取り込む前に示す', async () => {
     renderAssessmentPage();
     fireEvent.click(await screen.findByRole('button', { name: '事前アンケートから取り込む' }));
     const dialog = screen.getByRole('dialog', { name: '事前アンケートから取り込む' });
-    const textarea = within(dialog).getByLabelText('コピーした回答の行');
+    const textarea = within(dialog).getByLabelText('コピーした回答のセル');
 
     fireEvent.change(textarea, { target: { value: surveyRow().split('\t').slice(1).join('\t') } });
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('行全体をコピーしてください');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('「①学習・見る・手を使う」から「④気持ち・対人」までの9つのセルをコピーしてください');
     expect(within(dialog).getByRole('button', { name: 'この内容で取り込む' })).toBeDisabled();
 
-    fireEvent.change(textarea, { target: { value: surveyRow({ [SURVEY_SHEET_COLUMNS.troubles]: '姿勢を安定させたい' }) } });
+    fireEvent.change(textarea, { target: { value: surveyRow({ '①学習・見る・手を使う': '姿勢を安定させたい' }) } });
     expect(within(dialog).getByRole('region', { name: '取り込む内容' })).toHaveTextContent('選択肢に無いお困りごと：姿勢を安定させたい');
     expect(within(dialog).getByRole('button', { name: 'この内容で取り込む' })).toBeEnabled();
+  });
+
+  it('できるようになりたいことは8つまで目標に入れ、超えた分と次の目標に選ばない分を取り込む前に示す', async () => {
+    renderAssessmentPage();
+    fireEvent.click(await screen.findByRole('button', { name: '事前アンケートから取り込む' }));
+    const dialog = screen.getByRole('dialog', { name: '事前アンケートから取り込む' });
+    fireEvent.change(within(dialog).getByLabelText('コピーした回答のセル'), { target: { value: surveyRow({
+      '①運動面': '縄跳びが跳べるようになる, 鉄棒ができるようになる, 跳び箱が跳べるようになる, 自転車に乗れるようになる, 泳げるようになる',
+      '②学習面': '字をきれいに書けるようになる, 板書を写すのが間に合うようになる',
+      '③生活': 'お箸が上手に使えるようになる',
+      '④気持ち・対人': '友だちと一緒に遊べるようになる, 人の話を最後まで聞けるようになる',
+    }) } });
+
+    const preview = within(dialog).getByRole('region', { name: '取り込む内容' });
+    expect(preview).toHaveTextContent('次の3か月の目標は4つまでのため、泳げるようになる、字をきれいに書けるようになる、板書を写すのが間に合うようになる、お箸が上手に使えるようになるは選ばずに入れます');
+    expect(preview).toHaveTextContent('取り込まない回答目標の上限（8つ）を超えたできるようになりたいこと：友だちと一緒に遊べるようになる、人の話を最後まで聞けるようになる');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'この内容で取り込む' }));
+
+    const goals = screen.getByRole('region', { name: '4.ご家族・本人の目標' });
+    expect(within(goals).getByRole('textbox', { name: '目標 8' })).toHaveValue('お箸が上手に使えるようになる');
+    expect(within(goals).queryByRole('textbox', { name: '目標 9' })).not.toBeInTheDocument();
   });
 
   it('2回目以降は事前アンケートの取り込みを出さない', async () => {
@@ -679,19 +699,19 @@ describe('アセスメント入力：完了済みの回とレポート', () => {
   });
 });
 
-/** 事前アンケートの回答シートから1人分の行をコピーしたときの内容（タブ区切り）。 */
-function surveyRow(overrides: Partial<Record<SurveySheetHeader, string>> = {}) {
-  const columns = SURVEY_SHEET_COLUMNS;
-  const values: Partial<Record<SurveySheetHeader, string>> = {
-    [columns.answeredAt]: '2026/10/01 10:15:30',
-    [columns.childName]: 'ゆい',
-    // Googleフォームのチェックボックスは、選んだ選択肢の文言を「, 」でつないで入れる。
-    [columns.troubles]: '姿勢がすぐ崩れる／机に伏せる・寝転がる, ボールを投げる・受けるのが苦手',
-    [columns.wants]: '球技が上手になりたい',
-    [columns.freeWants[0]]: '階段をスムーズに昇り降りできるようになりたい',
+const SURVEY_COLUMN_LABELS = [...SURVEY_TROUBLE_COLUMNS, ...SURVEY_WANT_COLUMNS].map((column) => column.label);
+
+/** 事前アンケートの回答シートから1人分の9つのセルをコピーしたときの内容（タブ区切り）。 */
+function surveyRow(overrides: Partial<Record<(typeof SURVEY_COLUMN_LABELS)[number], string>> = {}) {
+  const values: Partial<Record<(typeof SURVEY_COLUMN_LABELS)[number], string>> = {
+    // Googleフォームのチェックボックスは、選んだ選択肢の文言を「, 」でつないで入れる。設問はカテゴリ・区分ごとの列に分かれる。
+    '③姿勢・身体の使い方': '姿勢がすぐ崩れる／机に伏せる・寝転がる',
+    '④運動・手先の不器用さ': 'ボールを投げる・受けるのが苦手',
+    '①運動面': '球技が上手になる',
+    '③生活': '姿勢よく座れるようになる',
     ...overrides,
   };
-  return SURVEY_SHEET_HEADER.map((header) => values[header] ?? '').join('\t');
+  return SURVEY_COLUMN_LABELS.map((label) => values[label] ?? '').join('\t');
 }
 
 function renderAssessmentPage() {

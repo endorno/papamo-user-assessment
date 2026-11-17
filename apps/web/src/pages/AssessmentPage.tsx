@@ -460,7 +460,7 @@ export function AssessmentPage() {
     updateData((data) => ({ ...data, copm: data.copm.filter((_, position) => position !== index) }));
   }
 
-  // 事前アンケートの回答で、お困りごとを置き換え、できるようになりたいこと・自由記載を目標の空き行に足す。
+  // 事前アンケートの回答で、お困りごとを置き換え、できるようになりたいことを目標の空き行に足す。
   // 回答がなかった欄には触らず、コーチの手入力を消さない。取り込む前の入力には通知の「元に戻す」で戻せる。
   function importSurvey(answers: SurveyAnswers) {
     const current = formRef.current;

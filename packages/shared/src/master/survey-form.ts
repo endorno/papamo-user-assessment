@@ -1,39 +1,32 @@
+import type { WantItem } from './goals';
+import type { TroubleCategory } from './troubles';
+
 /**
- * 事前アンケート（Googleフォーム）の回答シートの1行目（列名）。左の列から順に並べる。
- * コーチは回答シートからお子さまの行をまるごとコピーして貼り付け、取り込みはこの並びから列の位置を求めて読む。
- * フォームの設問を変えたら、回答シートの1行目をそのままここへ写す（設問が未確定のため仮の内容。2026-10-11）。
+ * 事前アンケート（Googleフォーム）の回答シートから、コーチがコピーして貼り付ける9つのセル（左から）。
+ * お困りごとはカテゴリ（A〜E）ごとの5問、できるようになりたいことは区分ごとの4問で、どれもチェックボックス（2026-11-17 確定）。
+ * 回答シートにはほかの設問やメールアドレスもあるが、量が多く個人情報も含むため、この9つのセルだけをコピーしてもらう。
+ * label はフォームの設問名（取り込みの案内とエラーに出す）。category・group はその列に並ぶ選択肢の区分で、列のずれを見つけるのに使う。
  *
- * 選択式の設問の選択肢は、お困りごと・できるようになりたいことのマスタの文言とそろえる（文言で照合するため）。
- * ご家庭のお困り度の設問は、ツールの入力から廃止したため外した（2026-10-21）。
+ * 選択肢の文言は、お困りごとはマスタの文言、できるようになりたいことは目標欄に入れる仮の文言（言い切り）とそろえてある（文言で照合するため）。
+ * ご家庭のお困り度の設問（2026-10-21）と、できるようになりたいことの自由記載（2026-11-17）は取り込まない。
  */
-export const SURVEY_SHEET_HEADER = [
-  'タイムスタンプ',
-  'お子さまのお名前',
-  'お子さまのお困りごと（当てはまるものをすべて選んでください）',
-  'できるようになりたいこと（4つまで選んでください）',
-  'そのほかに、できるようになりたいこと（1）',
-  'そのほかに、できるようになりたいこと（2）',
-] as const;
+export const SURVEY_TROUBLE_COLUMNS = [
+  { label: '①学習・見る・手を使う', category: 'A' },
+  { label: '②落ち着き・切り替え', category: 'B' },
+  { label: '③姿勢・身体の使い方', category: 'C' },
+  { label: '④運動・手先の不器用さ', category: 'D' },
+  { label: '⑤日常生活・生活習慣', category: 'E' },
+] as const satisfies readonly { label: string; category: TroubleCategory['id'] }[];
 
-export type SurveySheetHeader = (typeof SURVEY_SHEET_HEADER)[number];
+/** できるようになりたいことの列。この順（運動→学習→生活→気持ち・対人）に目標の行へ入れる。 */
+export const SURVEY_WANT_COLUMNS = [
+  { label: '①運動面', group: '運動' },
+  { label: '②学習面', group: '学習' },
+  { label: '③生活', group: '生活' },
+  { label: '④気持ち・対人', group: '気持ち・対人' },
+] as const satisfies readonly { label: string; group: WantItem['group'] }[];
 
-/**
- * 取り込みで読む列（値は SURVEY_SHEET_HEADER の列名）。列名を書き間違えると型エラーになる。
- * - answeredAt：回答シートの先頭列。行の一部だけをコピーした貼り付けを見分けるのに使う
- * - childName：取り込む前に、どのお子さまの回答かをコーチに見せる
- * - troubles / wants：チェックボックス（複数の回答は「, 」区切り）
- * - freeWants：できるようになりたいことの自由記載。目標（COPM）の文言として入れる
- */
-export const SURVEY_SHEET_COLUMNS = {
-  answeredAt: 'タイムスタンプ',
-  childName: 'お子さまのお名前',
-  troubles: 'お子さまのお困りごと（当てはまるものをすべて選んでください）',
-  wants: 'できるようになりたいこと（4つまで選んでください）',
-  freeWants: ['そのほかに、できるようになりたいこと（1）', 'そのほかに、できるようになりたいこと（2）'],
-} as const satisfies {
-  answeredAt: SurveySheetHeader;
-  childName: SurveySheetHeader;
-  troubles: SurveySheetHeader;
-  wants: SurveySheetHeader;
-  freeWants: readonly SurveySheetHeader[];
-};
+export const SURVEY_COLUMN_COUNT = SURVEY_TROUBLE_COLUMNS.length + SURVEY_WANT_COLUMNS.length;
+
+/** コピーしてもらう範囲（取り込みの案内とエラーの文言に使う）。 */
+export const SURVEY_COPY_RANGE = `「${SURVEY_TROUBLE_COLUMNS[0].label}」から「${SURVEY_WANT_COLUMNS[3].label}」までの${SURVEY_COLUMN_COUNT}つのセル`;

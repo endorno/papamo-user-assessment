@@ -1,9 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import {
+  applySurveyAnswers,
   COPM_MAX,
+  COPM_RECORD_MAX,
   hasSurveyAnswers,
   parseSurveyRow,
+  SURVEY_COPY_RANGE,
   surveyGoalTexts,
   surveyReplacedFields,
   type AssessmentData,
@@ -24,14 +27,17 @@ function listOrNoAnswer(values: readonly string[]) {
   return values.length ? values.join('、') : NO_ANSWER;
 }
 
-function skippedLines({ skipped }: SurveyResponse): string[] {
+// 取り込み漏れ。取り込む内容の末尾にまとめて示し、必要ならコーチが取り込んだあとで手で入れ替える。
+function skippedLines({ skipped }: SurveyResponse, goalsNotAdded: readonly string[]): string[] {
   return [
     ...(skipped.troubles.length ? [`選択肢に無いお困りごと：${skipped.troubles.join('、')}`] : []),
     ...(skipped.wants.length ? [`選択肢に無いできるようになりたいこと：${skipped.wants.join('、')}`] : []),
     ...(skipped.overLimit.length
-      ? [`目標の上限（${COPM_MAX}つ）を超えたできるようになりたいこと：${skipped.overLimit.join('、')}（必要なら取り込んだあとで入れ替えてください）`]
+      ? [`目標の上限（${COPM_RECORD_MAX}つ）を超えたできるようになりたいこと：${skipped.overLimit.join('、')}（必要なら取り込んだあとで入れ替えてください）`]
       : []),
-    ...skipped.tooLong.map(({ label }) => `${label}：長すぎて入力欄に入りません（要約して手で入力してください）`),
+    ...(goalsNotAdded.length
+      ? [`目標欄に空きがなく入らないできるようになりたいこと：${goalsNotAdded.join('、')}（必要なら取り込んだあとで入れ替えてください）`]
+      : []),
   ];
 }
 
@@ -45,7 +51,7 @@ export function SurveyImportDialog({
   open: boolean;
   /** いまの入力。取り込みで置き換わる欄を知らせるのに使う。 */
   data: AssessmentData;
-  /** 取り込み先（例「ゆいちゃんの第1回アセスメント」）。回答したお子さまと見比べてもらう。 */
+  /** 取り込み先（例「ゆいちゃんの第1回アセスメント」）。コピーした行のお子さまと取り違えていないかを確かめてもらう。 */
   destination: string;
   onCancel: () => void;
   onImport: (answers: SurveyAnswers) => void;
@@ -72,7 +78,8 @@ export function SurveyImportDialog({
   const response = result?.ok ? result : null;
   const importable = response && hasSurveyAnswers(response.answers) ? response.answers : null;
   const replaced = importable ? surveyReplacedFields(data, importable) : [];
-  const skipped = response ? skippedLines(response) : [];
+  const applied = importable ? applySurveyAnswers(data, importable) : null;
+  const skipped = response ? skippedLines(response, applied?.goalsNotAdded ?? []) : [];
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,10 +103,10 @@ export function SurveyImportDialog({
       <form onSubmit={submit}>
         <h2 id={titleId}>事前アンケートから取り込む</h2>
         <p id={descriptionId}>
-          回答のスプレッドシートで、お子さまの行の行番号（左端の数字）をクリックして行全体を選び、コピーして下の欄に貼り付けてください。
+          回答のスプレッドシートで、お子さまの行の{SURVEY_COPY_RANGE}を選んでコピーし、下の欄に貼り付けてください。
         </p>
         <div className={styles.formField}>
-          <label htmlFor="survey-paste">コピーした回答の行</label>
+          <label htmlFor="survey-paste">コピーした回答のセル</label>
           <textarea
             id="survey-paste"
             ref={textareaRef}
@@ -113,11 +120,8 @@ export function SurveyImportDialog({
         {result && !result.ok ? <p className={styles.formError} role="alert">{result.error}</p> : null}
         {response ? (
           <section className={styles.importPreview} aria-label="取り込む内容">
+            {/* 名前の列はコピーしない（個人情報のため）ので、取り込み先だけを示す。 */}
             <dl className={styles.importFields}>
-              <div>
-                <dt>回答したお子さま</dt>
-                <dd>{response.childName || '（お名前の回答なし）'}<small>{response.answeredAt} 回答</small></dd>
-              </div>
               <div>
                 <dt>取り込み先</dt>
                 <dd>{destination}</dd>
@@ -126,8 +130,18 @@ export function SurveyImportDialog({
             {importable ? (
               <dl className={styles.importFields}>
                 <div><dt>お困りごと</dt><dd>{listOrNoAnswer(importable.troubles)}</dd></div>
-                {/* できるようになりたいこと（仮の文言に直したもの）と自由記載は、目標の空き行に足す。 */}
-                <div><dt>目標に追加</dt><dd>{listOrNoAnswer(surveyGoalTexts(importable))}</dd></div>
+                {/* できるようになりたいこと（仮の文言に直したもの）は、目標の空き行に足す。 */}
+                <div>
+                  <dt>目標に追加</dt>
+                  <dd>
+                    {listOrNoAnswer(surveyGoalTexts(importable))}
+                    {applied?.goalsNotNext.length ? (
+                      <small>
+                        次の3か月の目標は{COPM_MAX}つまでのため、{applied.goalsNotNext.join('、')}は選ばずに入れます。取り込んだあとで選び直してください。
+                      </small>
+                    ) : null}
+                  </dd>
+                </div>
               </dl>
             ) : (
               <p className={styles.importWarning}>この行には取り込める回答がありません。</p>

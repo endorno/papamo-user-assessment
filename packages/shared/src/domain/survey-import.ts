@@ -1,23 +1,24 @@
-import { COPM_MAX, COPM_RECORD_MAX, WANT_ITEMS, wantById, wantToGoalText, type WantId } from '../master/goals';
-import { SURVEY_SHEET_COLUMNS, SURVEY_SHEET_HEADER, type SurveySheetHeader } from '../master/survey-form';
-import { TROUBLE_ITEMS } from '../master/troubles';
-import { emptyCopmGoal, isNextCopmGoal, TEXT_LIMITS, type AssessmentData } from '../schema/assessment';
+import { COPM_MAX, COPM_RECORD_MAX, WANT_ITEMS, wantById, wantToGoalText, type WantId, type WantItem } from '../master/goals';
+import {
+  SURVEY_COLUMN_COUNT,
+  SURVEY_COPY_RANGE,
+  SURVEY_TROUBLE_COLUMNS,
+  SURVEY_WANT_COLUMNS,
+} from '../master/survey-form';
+import { TROUBLE_CATEGORIES, type TroubleCategory } from '../master/troubles';
+import { emptyCopmGoal, isNextCopmGoal, type AssessmentData } from '../schema/assessment';
 
 /**
  * チェックボックスの回答の区切り。Googleフォームは選んだ選択肢を「, 」でつないで1つのセルに入れる。
  * マスタの文言には含まれない（survey-import.test.ts で確かめている）。
  */
 const CHOICE_SEPARATOR = ',';
-// 回答シートのタイムスタンプ（日本の表示形式 2026/10/01 10:00:00 と、米国式 10/1/2026 10:00:00）。
-const TIMESTAMP_PATTERN = /^(\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4})/;
 
 export interface SurveyAnswers {
   /** マスタの文言（保存値）。 */
   troubles: string[];
-  /** できるようになりたいことの id。仮の文言に直して目標（COPM）の文言として入れ、行に候補として持たせる。 */
+  /** できるようになりたいことの id（回答シートの並び）。仮の文言に直して目標（COPM）の文言として入れ、行に候補として持たせる。 */
   wants: WantId[];
-  /** 自由記載。目標（COPM）の文言として入れる。 */
-  freeWants: string[];
 }
 
 /** 回答にはあったが取り込まない値。取り込む前にコーチへ見せる。 */
@@ -26,17 +27,11 @@ export interface SurveySkipped {
   troubles: string[];
   /** マスタの文言と一致しなかったできるようになりたいこと。 */
   wants: string[];
-  /** 自由記載と合わせて目標の上限（4つ）を超えた分。 */
+  /** 目標の記録の上限（8つ）を超えたできるようになりたいこと（仮の文言）。 */
   overLimit: string[];
-  /** 入力欄の文字数の上限を超えた自由記述（入力欄に入らないため、コーチが要約して入れる）。 */
-  tooLong: { label: string; value: string }[];
 }
 
 export interface SurveyResponse {
-  /** 回答シートのタイムスタンプ（表示のまま）。 */
-  answeredAt: string;
-  /** フォームに書かれたお子さまのお名前。取り込み先と取り違えていないかをコーチが見比べる。 */
-  childName: string;
   answers: SurveyAnswers;
   skipped: SurveySkipped;
 }
@@ -92,16 +87,6 @@ function parseTabSeparated(text: string): string[][] {
     .filter((cells) => cells.some(Boolean));
 }
 
-/** 回答シートの列名から、貼り付けた行のセルを引く。列の位置は SURVEY_SHEET_HEADER の並びで決まる。 */
-function cellIn(row: readonly string[], header: SurveySheetHeader): string {
-  return row[SURVEY_SHEET_HEADER.indexOf(header)] ?? '';
-}
-
-// 1行目（列名）も一緒にコピーされた場合は読み飛ばす。
-function isHeaderRow(row: readonly string[]): boolean {
-  return cellIn(row, SURVEY_SHEET_COLUMNS.answeredAt) === SURVEY_SHEET_COLUMNS.answeredAt;
-}
-
 function splitChoices(cell: string): string[] {
   return [...new Set(cell.split(CHOICE_SEPARATOR).map((value) => value.trim()).filter(Boolean))];
 }
@@ -111,95 +96,86 @@ function normalize(text: string): string {
   return text.normalize('NFKC').replace(/\s+/g, '');
 }
 
-const TROUBLE_BY_TEXT = new Map(TROUBLE_ITEMS.map((text) => [normalize(text), text]));
-const WANT_ID_BY_TEXT = new Map<string, WantId>(WANT_ITEMS.map((item) => [normalize(item.text), item.id]));
+const TROUBLE_BY_TEXT = new Map<string, { text: string; category: TroubleCategory['id'] }>(
+  TROUBLE_CATEGORIES.flatMap((category) => category.items.map((item) => [normalize(item.text), { text: item.text, category: category.id }])),
+);
+// フォームの選択肢は、目標欄に入れる仮の文言（言い切り）にしてある（2026-11-17）。元の文言（「〜たい」）の回答も受ける。
+const WANT_BY_TEXT = new Map<string, WantItem>(WANT_ITEMS.flatMap((item) => [
+  [normalize(item.text), item],
+  [normalize(wantToGoalText(item.text)), item],
+]));
 
 /**
- * 事前アンケートの回答シートからコピーした1人分の行を読み取る。
- * 列は SURVEY_SHEET_HEADER の並びで決まり、回答が空のセルは「回答なし」として扱う（取り込み先の欄に触らない）。
+ * 事前アンケートの回答シートからコピーした1人分の9つのセル（SURVEY_TROUBLE_COLUMNS → SURVEY_WANT_COLUMNS の順）を読み取る。
+ * 回答が空のセルは「回答なし」として扱う（取り込み先の欄に触らない）。
  */
 export function parseSurveyRow(text: string): SurveyParseResult {
-  const rows = parseTabSeparated(text).filter((row) => !isHeaderRow(row));
-  if (!rows.length) return { ok: false, error: '回答の行が見つかりません。お子さまの回答の行をコピーしてください。' };
+  const rows = parseTabSeparated(text);
+  if (!rows.length) return { ok: false, error: `回答が見つかりません。お子さまの行の${SURVEY_COPY_RANGE}をコピーしてください。` };
   // 別のお子さまの回答を混ぜないよう、1人分だけを受ける。
   if (rows.length > 1) return { ok: false, error: '回答は1人分（1行）だけを貼り付けてください。' };
   const row = rows[0]!;
-  const cellOf = (header: SurveySheetHeader) => cellIn(row, header);
-
-  // 行の一部だけをコピーすると列の位置がずれるため、先頭のタイムスタンプで行全体かどうかを確かめる。
-  const answeredAt = cellOf(SURVEY_SHEET_COLUMNS.answeredAt);
-  if (!TIMESTAMP_PATTERN.test(answeredAt)) {
-    return {
-      ok: false,
-      error: '行全体をコピーしてください。スプレッドシートの左端の行番号をクリックすると、行全体を選べます。',
-    };
+  // 列の数が違うと、どのセルがどの設問か分からない。
+  if (row.length !== SURVEY_COLUMN_COUNT) {
+    return { ok: false, error: `${SURVEY_COPY_RANGE}をコピーしてください（貼り付けたセルは${row.length}個です）。` };
   }
+  const troubleCells = row.slice(0, SURVEY_TROUBLE_COLUMNS.length);
+  const wantCells = row.slice(SURVEY_TROUBLE_COLUMNS.length);
 
-  const skipped: SurveySkipped = { troubles: [], wants: [], overLimit: [], tooLong: [] };
+  const skipped: SurveySkipped = { troubles: [], wants: [], overLimit: [] };
+  // 選択肢がほかの設問の列にあれば、9つのセルを選ぶ位置がずれている。
+  let misplaced = false;
 
   const troubles: string[] = [];
-  for (const value of splitChoices(cellOf(SURVEY_SHEET_COLUMNS.troubles))) {
-    const trouble = TROUBLE_BY_TEXT.get(normalize(value));
-    if (!trouble) {
-      skipped.troubles.push(value);
-      continue;
+  SURVEY_TROUBLE_COLUMNS.forEach((column, index) => {
+    for (const value of splitChoices(troubleCells[index]!)) {
+      const key = normalize(value);
+      const trouble = TROUBLE_BY_TEXT.get(key);
+      if (trouble ? trouble.category !== column.category : WANT_BY_TEXT.has(key)) {
+        misplaced = true;
+      } else if (!trouble) {
+        skipped.troubles.push(value);
+      } else if (!troubles.includes(trouble.text)) {
+        troubles.push(trouble.text);
+      }
     }
-    if (!troubles.includes(trouble)) troubles.push(trouble);
-  }
+  });
 
-  // できるようになりたいことは目標の行に入れるため、自由記載と合わせて目標の上限（4つ）まで。先に並んでいるものを残す。
+  // できるようになりたいことは目標の行に入れるため、目標の記録の上限（8つ）まで。先に並んでいるもの（運動→学習→生活→気持ち・対人）を残す。
+  // 設問が区分ごとに分かれ、フォームでは合計の数を制限できないため、超えた分はコーチに知らせて運用で選び直してもらう（2026-11-17）。
   const wants: WantId[] = [];
-  for (const value of splitChoices(cellOf(SURVEY_SHEET_COLUMNS.wants))) {
-    const id = WANT_ID_BY_TEXT.get(normalize(value));
-    if (!id) {
-      skipped.wants.push(value);
-      continue;
+  SURVEY_WANT_COLUMNS.forEach((column, index) => {
+    for (const value of splitChoices(wantCells[index]!)) {
+      const key = normalize(value);
+      const want = WANT_BY_TEXT.get(key);
+      if (want ? want.group !== column.group : TROUBLE_BY_TEXT.has(key)) {
+        misplaced = true;
+      } else if (!want) {
+        skipped.wants.push(value);
+      } else if (wants.includes(want.id)) {
+        // 同じ選択肢が重なっても1行にする。
+      } else if (wants.length >= COPM_RECORD_MAX) {
+        skipped.overLimit.push(wantToGoalText(want.text));
+      } else {
+        wants.push(want.id);
+      }
     }
-    if (wants.includes(id)) continue;
-    if (wants.length >= COPM_MAX) {
-      skipped.overLimit.push(wantById(id)!.text);
-      continue;
-    }
-    wants.push(id);
-  }
-  const freeWants: string[] = [];
-  for (const header of SURVEY_SHEET_COLUMNS.freeWants) {
-    const value = cellOf(header);
-    if (!value || freeWants.includes(value)) continue;
-    if (value.length > TEXT_LIMITS.copmText) {
-      skipped.tooLong.push({ label: 'できるようになりたいこと（自由記載）', value });
-      continue;
-    }
-    if (wants.length + freeWants.length >= COPM_MAX) skipped.overLimit.push(value);
-    else freeWants.push(value);
-  }
+  });
 
-  return {
-    ok: true,
-    answeredAt,
-    childName: cellOf(SURVEY_SHEET_COLUMNS.childName),
-    answers: { troubles, wants, freeWants },
-    skipped,
-  };
+  if (misplaced) return { ok: false, error: `セルの位置がずれています。${SURVEY_COPY_RANGE}をコピーしてください。` };
+  return { ok: true, answers: { troubles, wants }, skipped };
 }
 
 export function hasSurveyAnswers(answers: SurveyAnswers): boolean {
-  return Boolean(answers.troubles.length || answers.wants.length || answers.freeWants.length);
+  return Boolean(answers.troubles.length || answers.wants.length);
 }
 
-/**
- * 目標欄に入れる行の文言と候補。選んだ項目は仮の文言に直して候補（wantId）を持たせ、自由記載はそのまま使う。
- * 同じ文言は1行にする（選んだ項目の行を残す）。
- */
-export function surveyGoals(answers: SurveyAnswers): { text: string; wantId?: WantId }[] {
-  const goals = [
-    ...answers.wants.flatMap((id) => {
-      const item = wantById(id);
-      return item ? [{ text: wantToGoalText(item.text), wantId: item.id }] : [];
-    }),
-    ...answers.freeWants.map((text) => ({ text })),
-  ];
-  return goals.filter((goal, index) => goals.findIndex((other) => other.text === goal.text) === index);
+/** 目標欄に入れる行の文言と候補。選んだ項目を仮の文言に直し、候補（wantId）を持たせる。 */
+export function surveyGoals(answers: SurveyAnswers): { text: string; wantId: WantId }[] {
+  return answers.wants.flatMap((id) => {
+    const item = wantById(id);
+    return item ? [{ text: wantToGoalText(item.text), wantId: item.id }] : [];
+  });
 }
 
 /** 目標欄に入れる文言（取り込む前にコーチへ見せる）。 */
@@ -224,6 +200,8 @@ export interface SurveyApplyResult {
   data: AssessmentData;
   /** 目標欄に空きがなく入れられなかった文言。 */
   goalsNotAdded: string[];
+  /** 次の3か月の目標が上限（4つ）に達していたため、選ばずに足した文言。コーチが取り込んだあとで選び直す。 */
+  goalsNotNext: string[];
 }
 
 /**
@@ -236,6 +214,7 @@ export function applySurveyAnswers(data: AssessmentData, answers: SurveyAnswers)
 
   const copm = [...data.copm];
   const goalsNotAdded: string[] = [];
+  const goalsNotNext: string[] = [];
   for (const { text, wantId } of surveyGoals(answers)) {
     if (copm.some((goal) => goal.text === text)) continue;
     if (copm.length >= COPM_RECORD_MAX) {
@@ -243,8 +222,13 @@ export function applySurveyAnswers(data: AssessmentData, answers: SurveyAnswers)
       continue;
     }
     const goal = emptyCopmGoal(text, wantId);
-    copm.push(copm.filter(isNextCopmGoal).length < COPM_MAX ? goal : { ...goal, continueNext: false });
+    if (copm.filter(isNextCopmGoal).length < COPM_MAX) {
+      copm.push(goal);
+      continue;
+    }
+    copm.push({ ...goal, continueNext: false });
+    goalsNotNext.push(text);
   }
   next.copm = copm;
-  return { data: next, goalsNotAdded };
+  return { data: next, goalsNotAdded, goalsNotNext };
 }
