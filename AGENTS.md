@@ -61,7 +61,7 @@
 - コーチの識別子は Supabase の `sub`（user id）。メールアドレスは Supabase Auth から受け取る。
 - **初回ログイン時に、このリポジトリ用の表示名を登録させる**。表示名未登録のコーチはオンボーディング画面以外に進めない。表示名はあとから `/me` で変更可能。
 - 表示名は **名前の部分だけ**（例「さとう」）を入力・保存し、「コーチ」は全コーチ共通なので画面・レポートに出すときに必ず付ける（「さとうコーチ」）。付け忘れを防ぐため（2026-10-10）。名前の後ろに「コーチ」まで入力された場合は落として保存する。
-- 退職者はトークン失効（lesson-admin 側での無効化）に任せる。こちらでの在籍管理はしない。
+- 退職者はトークン失効（lesson-admin 側での無効化）に任せる。こちらでの在籍管理はしない。ただし、削除したコーチがオーナーのお子さまは誰も管理できなくなるため、**lesson-admin で削除する前に担当のお子さまのオーナーを引き継ぐ**（手順と、先に削除してしまったときの戻し方は `docs/coach-offboarding.md`。2026-12-04）。
 
 ### 2.2 子どもと閲覧範囲
 
@@ -655,7 +655,7 @@ export interface ReportGenerator {
 - **JWT 署名鍵**：ローカル Supabase（`http://127.0.0.1:15421`）で非対称鍵が有効。`/auth/v1/.well-known/jwks.json` が ES256 の鍵を返すことを確認済み（2026-09-12）。
 - **Google OAuth のリダイレクト設定**：ローカルは設定済み。
 - **本番 Supabase の JWT 署名鍵**：lesson-admin 本番（`https://jcdmiynddgaunozwandd.supabase.co`）の JWKS が ES256 の鍵を返すことを確認済み（2026-12-04）。
-- **ログインできる人と削除後の扱い**（2026-12-04）：本番の Supabase は新規サインアップが無効（`/auth/v1/settings` の `disable_signup: true`）。lesson-admin の管理者がメールで作ったユーザーだけが Google でログインでき、登録の無い Google アカウントは Supabase の段階で断られる。lesson-admin の削除は Supabase Auth からの物理削除（`auth.admin.deleteUser`）で、リフレッシュトークンも消える。本ツールの API は JWT の署名と期限だけを見るので、発行済みのアクセストークン（既定1時間）が切れるまでは使え、その後は更新に失敗してログイン画面に戻り、再ログインもできない。staging の Supabase はサインアップが有効なので、どの Google アカウントでも入れる。
+- **ログインできる人と削除後の扱い**（2026-12-04）：本番の Supabase は新規サインアップが無効（`/auth/v1/settings` の `disable_signup: true`）。lesson-admin の管理者がメールで作ったユーザーだけが Google でログインでき、登録の無い Google アカウントは Supabase の段階で断られる。lesson-admin の削除は Supabase Auth からの物理削除（`auth.admin.deleteUser`）で、リフレッシュトークンも消える。本ツールの API は JWT の署名と期限だけを見るので、発行済みのアクセストークン（既定1時間）が切れるまでは使え、その後は更新に失敗してログイン画面に戻り、再ログインもできない。staging の Supabase も同日にサインアップを無効にした（意図せず有効になっていた）。削除前のオーナーの引き継ぎは `docs/coach-offboarding.md`。
 - **本番の Redirect URLs**：本番 Supabase の Redirect URLs と Google OAuth の承認済み JavaScript 生成元に `https://user-assessment.heyasupo-lab.com` を入れる（`docs/production-deployment.md`）。
 
 **将来やるかもしれないこと（初期リリースでは実装しない）**
