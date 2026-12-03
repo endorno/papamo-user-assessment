@@ -151,8 +151,12 @@ describe('レポート', () => {
     expect(focusItems).toHaveLength(3);
     // 両方に当たる姿勢と、目標だけの前庭覚・姿勢調整を選び、下の段から並べる。
     expect(focusItems.map((item) => item.querySelector('strong')?.textContent)).toEqual(['前庭覚', '姿勢', '姿勢調整']);
-    expect(focusItems[0]).toHaveTextContent('1前庭覚重力の向きと体の傾きを感じ取る');
-    expect(focusItems[0]).toHaveTextContent('ここが育つと姿勢が崩れるまでの時間が延びる／疲れにくくなるため、目標「姿勢よく座れるようになる」の達成に近づきます。');
+    // ブロック名の横に定義（「〜力」）、本文にどうやって育つかを句点つきで出す。育つとどうなるかや目標の名前は書かない（PdM の文言変更依頼。2026-12-04）。
+    expect(focusItems[0]).toHaveTextContent('1前庭覚重力の向きと体の傾きを感じ取る力');
+    expect(focusItems[0]).toHaveTextContent('揺れ・回転・傾きを体で受け止め、姿勢を戻す経験を重ねることで育っていきます。');
+    expect(focus).not.toHaveTextContent('ここが育つと');
+    expect(focus).not.toHaveTextContent('目標「');
+    expect(focus).not.toHaveTextContent('達成');
 
     // ピラミッドは5段で、上の段ほど狭い。目標ブロック（赤い塗り）と課題ブロック（青い太枠）を描き分け、凡例を上に置く。
     expect(sheet).toHaveTextContent('いまは該当なし目標から必要になる力アセスメント結果・お困りごとから出ている課題両方に当たる');

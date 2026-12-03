@@ -435,11 +435,7 @@ export function ReportPage() {
                     {report.focusAreas.map((area, index) => (
                       <li key={area.block}>
                         <p><span className={styles.focusNumber}>{index + 1}</span><strong>{area.block}</strong><small>{area.definition}</small></p>
-                        <p>
-                          {area.goals.length
-                            ? <>ここが育つと{area.effect}ため、目標{area.goals.map((goal) => <span key={goal}>「<strong>{goal}</strong>」</span>)}の達成に近づきます。</>
-                            : <>ここが育つと、{area.effect}ことが期待できます。</>}
-                        </p>
+                        <p>{area.howToGrow}。</p>
                       </li>
                     ))}
                   </ol>

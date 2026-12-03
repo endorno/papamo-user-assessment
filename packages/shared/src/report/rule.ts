@@ -173,7 +173,6 @@ export class RuleBasedReportGenerator implements ReportGenerator {
       tier,
       source,
       ...PYRAMID_BLOCK_COPY[block],
-      goals: goalsOf(block),
     }));
     // メニューは学年の対象区分と、到達率の中央値から決めた難易度で選ぶ（仕様の「ブロック・対象区分・難易度」）。
     const menuAudience = menuAudienceOf(gradeCode);

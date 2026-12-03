@@ -66,7 +66,7 @@ describe('承認モックのフィクスチャ', () => {
       goalBlocks: report.pyramid.goalBlocks,
       issueBlocks: report.pyramid.issueBlocks,
       copmAreas: report.copm.map(({ text, areas }) => ({ text, areas })),
-      focusAreas: report.focusAreas.map(({ block, source, goals }) => ({ block, source, goals })),
+      focusAreas: report.focusAreas.map(({ block, source }) => ({ block, source })),
       troubleBackgrounds: report.troubleBackgrounds.map(({ block, troubles }) => `${block}：${troubles.length}件`),
       risks: report.risks && {
         evidence: report.risks.evidence.map(({ key, lv, expectedLv }) => `${key} Lv${lv}（目安 Lv${expectedLv}）`),
@@ -113,24 +113,14 @@ describe('承認モックのフィクスチャ', () => {
           "focusAreas": [
             {
               "block": "前庭覚",
-              "goals": [
-                "すぐにあきらめず最後までやりきる",
-              ],
               "source": "both",
             },
             {
               "block": "視覚",
-              "goals": [
-                "板書を写すのが間に合うようになる",
-              ],
               "source": "goal",
             },
             {
               "block": "眼球運動",
-              "goals": [
-                "板書を写すのが間に合うようになる",
-                "すぐにあきらめず最後までやりきる",
-              ],
               "source": "both",
             },
           ],
@@ -227,24 +217,14 @@ describe('承認モックのフィクスチャ', () => {
           "focusAreas": [
             {
               "block": "前庭覚",
-              "goals": [
-                "すぐにあきらめず最後までやりきる",
-              ],
               "source": "goal",
             },
             {
               "block": "視覚",
-              "goals": [
-                "板書を写すのが間に合うようになる",
-              ],
               "source": "goal",
             },
             {
               "block": "眼球運動",
-              "goals": [
-                "板書を写すのが間に合うようになる",
-                "すぐにあきらめず最後までやりきる",
-              ],
               "source": "both",
             },
           ],
@@ -338,24 +318,14 @@ describe('承認モックのフィクスチャ', () => {
           "focusAreas": [
             {
               "block": "視覚",
-              "goals": [
-                "ノートを最後まで写せるようになる",
-              ],
               "source": "both",
             },
             {
               "block": "眼球運動",
-              "goals": [
-                "ノートを最後まで写せるようになる",
-                "忘れ物を減らす",
-              ],
               "source": "both",
             },
             {
               "block": "言語機能",
-              "goals": [
-                "忘れ物を減らす",
-              ],
               "source": "both",
             },
           ],

@@ -286,15 +286,21 @@ describe('RuleBasedReportGenerator', () => {
       expect(report.pyramid.issueBlocks).toEqual(['姿勢', 'バランス', '眼球運動', 'ボディイメージ']);
     });
 
-    it('最重要にすべき領域は 両方→目標だけ→課題だけ の順に3つ選び、下の段から並べて目標を添える', async () => {
+    it('最重要にすべき領域は 両方→目標だけ→課題だけ の順に3つ選び、下の段から並べる', async () => {
       const report = await new RuleBasedReportGenerator().generate(inputFor(pyramidData));
 
-      expect(report.focusAreas.map(({ block, tier, source, goals }) => ({ block, tier, source, goals }))).toEqual([
-        { block: '前庭覚', tier: 1, source: 'goal', goals: ['姿勢よく座れるようになる'] },
-        { block: '固有覚', tier: 1, source: 'goal', goals: ['字をきれいに書けるようになる'] },
-        { block: '姿勢', tier: 2, source: 'both', goals: ['姿勢よく座れるようになる'] },
+      expect(report.focusAreas.map(({ block, tier, source }) => ({ block, tier, source }))).toEqual([
+        { block: '前庭覚', tier: 1, source: 'goal' },
+        { block: '固有覚', tier: 1, source: 'goal' },
+        { block: '姿勢', tier: 2, source: 'both' },
       ]);
-      expect(report.focusAreas[0]).toMatchObject({ definition: '重力の向きと体の傾きを感じ取る', effect: '姿勢が崩れるまでの時間が延びる／疲れにくくなる' });
+      expect(report.focusAreas[0]).toEqual({
+        block: '前庭覚',
+        tier: 1,
+        source: 'goal',
+        definition: '重力の向きと体の傾きを感じ取る力',
+        howToGrow: '揺れ・回転・傾きを体で受け止め、姿勢を戻す経験を重ねることで育っていきます',
+      });
       expect(reportContentSchema.parse(report)).toEqual(report);
     });
 

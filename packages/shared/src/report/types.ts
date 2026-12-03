@@ -93,10 +93,10 @@ export interface ReportFocusArea {
   block: string;
   tier: number;
   source: PyramidSource;
+  /** その段で育つ力（「〜力」）。 */
   definition: string;
-  effect: string;
-  /** このブロックを優先する領域に持つ目標（目標表の並び）。目標由来でなければ空。 */
-  goals: string[];
+  /** どうやって育つか（文末の句点なし）。 */
+  howToGrow: string;
 }
 
 export interface ReportTuningNote {
