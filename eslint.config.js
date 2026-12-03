@@ -12,6 +12,8 @@ export default [
       // wrangler types の生成物。先頭の eslint-disable が未使用警告になるため対象外にする
       '**/worker-configuration.d.ts',
       'reference/**',
+      // 手元の検証用（gitignore 済み。§15.3）
+      'tmp/**',
       'pnpm-lock.yaml',
     ],
   },
