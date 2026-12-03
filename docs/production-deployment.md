@@ -33,7 +33,7 @@ Deployments から前の版を選んで Rollback するか、`main` で revert �
 
 ## 初回だけ行う設定
 
-### 1. Workers Builds（Git 連携）
+### 1. Workers Builds（Git 連携。2026-12-04 設定済み）
 
 Cloudflare ダッシュボード → Workers & Pages → `papamo-user-assessment` → Settings → Build で、GitHub の `endorno/papamo-user-assessment` を接続し、次のとおり設定します。
 
@@ -99,4 +99,4 @@ curl -fsS https://user-assessment.heyasupo-lab.com/api/health
 
 ## 以前の構成（v0）について
 
-このドメインと Worker には、2026-08 に作った前身のプロトタイプ（`papamo-user-assessment-v0`）が載っていました。v0 は Google ログインを作る前の暫定の認証として Cloudflare Access（One-time PIN・メールの許可リスト）を使い、Claude・GPT を AI Gateway `papamo-assessment` 経由で呼んでいました。2026-12-04 にこのリポジトリへ置き換え、v0 用の Secret（`ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`CF_GATEWAY_TOKEN`・`CF_ACCESS_AUD`・`CF_ACCESS_TEAM_DOMAIN`）を Worker から消しました。Zero Trust → Access → Applications の `papamo-user-assessment` と AI Gateway `papamo-assessment` も不要です。本ツールに Access はかけません（認証は Google ログインだけ。AGENTS.md §2.1）。
+このドメインと Worker には、2026-08 に作った前身のプロトタイプ（`papamo-user-assessment-v0`）が載っていました。v0 は Google ログインを作る前の暫定の認証として Cloudflare Access（One-time PIN・メールの許可リスト）を使い、Claude・GPT を AI Gateway `papamo-assessment` 経由で呼んでいました。2026-12-04 にこのリポジトリへ置き換え、v0 用の Secret（`ANTHROPIC_API_KEY`・`OPENAI_API_KEY`・`CF_GATEWAY_TOKEN`・`CF_ACCESS_AUD`・`CF_ACCESS_TEAM_DOMAIN`）を Worker から消しました。Zero Trust → Access の `papamo-user-assessment` のアプリも同日に外しました。AI Gateway `papamo-assessment` も不要です。本ツールに Access はかけません（認証は Google ログインだけ。AGENTS.md §2.1）。
