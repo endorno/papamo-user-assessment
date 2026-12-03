@@ -154,7 +154,7 @@
 | バリデーション  | zod（`packages/shared` に集約、API とフロントで共用）                                                     |
 | テスト      | Vitest（API は `@cloudflare/vitest-pool-workers`、web は jsdom + Testing Library、shared は node） |
 | パッケージ管理  | pnpm workspace（pnpm 10 / Node 22）                                                           |
-| デプロイ     | Cloudflare Workers Builds（Git 連携）。`main` へのマージで本番デプロイ                                       |
+| デプロイ     | 本番は Cloudflare Workers Builds（Git 連携）で `main` への push ごとに自動デプロイ。staging は任意のブランチ（基本は `develop`）から手動デプロイ |
 
 
 ```
@@ -210,8 +210,9 @@ pnpm --filter api dev              # wrangler dev（ローカル D1、web は di
 pnpm --filter web dev              # Vite dev server。/api は wrangler dev にプロキシ
 pnpm --filter api db:generate      # drizzle-kit generate（スキーマ変更時）
 pnpm db:migrate:local              # ローカル D1 に未適用マイグレーションを適用
-pnpm db:migrate:staging            # staging D1 に適用（D1 ID 設定後）
-pnpm db:migrate:production         # 本番 D1 に適用（D1 ID 設定後）
+pnpm db:migrate:staging            # staging D1 に適用
+pnpm db:migrate:production         # 本番 D1 に適用（main へ push する前に手で。§11）
+pnpm run deploy:staging            # いまのブランチを staging にデプロイ（基本は develop。§11）
 pnpm -r test                       # 全テスト
 pnpm -r lint && pnpm -r typecheck
 
@@ -581,44 +582,30 @@ export interface ReportGenerator {
 
 ## 11. デプロイ
 
-- Cloudflare Workers Builds（Git 連携）。`main` **へのマージで本番デプロイ**。
+手順の詳細は `docs/production-deployment.md`（本番）と `docs/staging-deployment.md`（staging）。
+
+- ブランチと環境（2026-12-04）：
+
+| ブランチ | 環境 | デプロイ |
+| --- | --- | --- |
+| `main` | 本番 `user-assessment.heyasupo-lab.com`（Worker `papamo-user-assessment`、D1 `papamo-user-assessment-production`、lesson-admin 本番の Supabase） | **push ごとに Workers Builds が自動デプロイ**。本番のコードは常に `main` と一致させ、手元から本番へ `wrangler deploy` しない |
+| `develop`（ほかのブランチも可） | staging `user-assessment-staging.heyasupo-lab.com`（Worker `papamo-user-assessment-staging`） | 手元で `pnpm run deploy:staging`。いまチェックアウトしているブランチがそのまま出る（デプロイのメッセージにブランチとコミットを残す） |
+| `feature/*`・`fix/*` | — | `develop` に入れてから staging で確かめ、`main` へ |
+
+- Workers Builds の設定（Cloudflare ダッシュボードの Worker `papamo-user-assessment` → Settings → Build）：
+  - Production branch: `main`。ほかのブランチのビルド（プレビュー）は無効にする
   - Build command: `pnpm install --frozen-lockfile && pnpm -r build`
-  - Deploy command: `pnpm --filter api exec wrangler deploy`
+  - Deploy command: `pnpm --filter @papamo/api exec wrangler deploy`
   - Root directory: リポジトリルート
-- `apps/api/wrangler.toml` の骨子：
-
-```toml
-name = "papamo-user-assessment"
-main = "src/index.ts"
-compatibility_date = "2026-09-01"
-compatibility_flags = ["nodejs_compat"]
-
-[assets]
-directory = "../web/dist"
-not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
-
-[[d1_databases]]
-binding = "DB"
-database_name = "papamo-user-assessment"
-database_id = "（作成後に埋める）"
-migrations_dir = "migrations"
-
-[browser]                    # 保護者向けレポートのPDF生成（Browser Run）
-binding = "BROWSER"
-
-[vars]                       # ローカルは .dev.vars で上書きする（§4）
-SUPABASE_URL = "..."
-SUPABASE_JWT_ISSUER = "..."
-SUPABASE_JWT_AUDIENCE = "authenticated"
-REPORT_GENERATOR = "rule_v1"
-```
-
+  - Build variables: `VITE_SUPABASE_URL`・`VITE_SUPABASE_ANON_KEY`（lesson-admin 本番の値）。Web は `apps/web/vite.config.ts` で、Workers Builds（`WORKERS_CI=1`）の production ビルドのときだけ本番の Supabase を指しているか確かめ、違えばビルドを止める（手元の `pnpm -r build` はローカルの Supabase で組むので確かめない）
+  - Node と pnpm のバージョンは、ビルドイメージの既定（Node 24）と `package.json` の `packageManager` で決まる
+- `apps/api/wrangler.toml` の最上位が本番、`[env.staging]` が staging。ローカルは `.dev.vars` で `[vars]` を上書きする（§4）。本番の D1 には固定の `preview_database_id`（`0000…`）を付けている。ローカル（`wrangler dev`・`--local`）の D1 の保存先は `preview_database_id`（無ければ `database_id`）で決まるため、本番の ID と切り離し、ID を変えてもローカルの DB が空の別物にならないようにする。デプロイとリモートの操作は `database_id` を使う。
+- `workers_dev`・`preview_urls` は本番・staging とも無効にし、カスタムドメインだけで公開する。
   未定義の `/api/*` は Hono 側で JSON の 404 を返す（SPA のフォールバックに流さない）。
-- D1 マイグレーションはデプロイ前に `pnpm db:migrate:production` を手動で実行する（初期は自動化しない。マイグレーションを含む PR の説明に必ず明記）。ステージングは `pnpm db:migrate:staging` を使い、実行前に対象環境のD1 IDを確認する。
-- staging 用 Worker は将来追加。`wrangler.toml` は `[env.staging]` を書けるように環境固有値を `[vars]` に寄せておく。
+- D1 マイグレーションは自動化しない（Workers Builds の自動発行トークンに D1 の権限が無いため。2026-12-04）。マイグレーションを含む変更は、**`main` へ push する前に** `pnpm db:migrate:production` を手で実行する（公式リリース後のマイグレーションは追記だけなので、DB が先に進んでいても動いているコードは壊れない。§4.1）。PR の説明に必ず明記する。staging は `pnpm db:migrate:staging` を `deploy:staging` の前に。実行前に対象環境のD1 IDを確認する。
 - バインディングは環境に継承されないため、`[browser]` は `[env.staging.browser]` にも書く。Browser Run の利用枠は Workers Free で1日10分、Paid で月10時間（超過は従量）。PDF 1件は数秒。
-- Secrets は `wrangler secret put`。リポジトリに置かない。いまあるのは `GOOGLE_SERVICE_ACCOUNT_KEY`（Drive 保存用。環境ごとに入れる。`docs/google-drive.md`）。
+- Secrets は `wrangler secret put`（staging は `--env staging`）。リポジトリに置かない。いまあるのは `GOOGLE_SERVICE_ACCOUNT_KEY`（Drive 保存用。環境ごとに入れる。`docs/google-drive.md`）。Drive の保存先フォルダ（`DRIVE_ROOT_FOLDER_ID`）は当面 local・staging・本番で同じ。
+- 本番の Worker と同じドメインには、前身のプロトタイプ（v0。Cloudflare Access で保護）が載っていた。2026-12-04 にこのリポジトリへ置き換えた。v0 が使っていた Cloudflare Access のアプリ・Secret・AI Gateway は不要で、本ツールに Access はかけない（認証は Google ログイン。§2.1）。
 
 ---
 
@@ -667,11 +654,8 @@ REPORT_GENERATOR = "rule_v1"
 
 - **JWT 署名鍵**：ローカル Supabase（`http://127.0.0.1:15421`）で非対称鍵が有効。`/auth/v1/.well-known/jwks.json` が ES256 の鍵を返すことを確認済み（2026-09-12）。
 - **Google OAuth のリダイレクト設定**：ローカルは設定済み。
-
-**本番環境で確認が必要なこと（ローカル実装が終わってから）**
-
-1. 本番 Supabase プロジェクトでも JWT Signing Keys（非対称鍵）が有効か。
-2. 本番の Redirect URLs に本ツールのオリジンが入っているか。
+- **本番 Supabase の JWT 署名鍵**：lesson-admin 本番（`https://jcdmiynddgaunozwandd.supabase.co`）の JWKS が ES256 の鍵を返すことを確認済み（2026-12-04）。
+- **本番の Redirect URLs**：本番 Supabase の Redirect URLs と Google OAuth の承認済み JavaScript 生成元に `https://user-assessment.heyasupo-lab.com` を入れる（`docs/production-deployment.md`）。
 
 **将来やるかもしれないこと（初期リリースでは実装しない）**
 
@@ -789,7 +773,7 @@ REPORT_GENERATOR = "rule_v1"
 - 開発用の一括削除（`DELETE /dev-tools/children`）は担当一覧を空にする操作。自分がオーナーの子どもはアーカイブ中も含めてアセスメント・レポートごと消し、他コーチがオーナーの子どもは自分の担当紐づきだけを消す。`prev_assessment_id` は `RESTRICT` なので、先に参照を `NULL` にしてから回をまとめて消す。
 - コーチID管理は lesson-admin の責務。画面の文言でも「コーチ管理サイト」ではなく「メニュー構築サイト」と書く。
 - staging でもアプリ内の許可リストは持たず、lesson-admin と共用する Supabase Auth のユーザーを受け入れる。service role、Admin Auth API、コーチなりすましは導入しない。
-- staging の公開先は `user-assessment-staging.heyasupo-lab.com`。`papamo-user-assessment-staging` Worker と APAC 配置の専用D1を使い、lesson-admin の staging Supabase を共用する。デプロイはGit連携せず `pnpm run deploy:staging` で手動実行し、D1マイグレーションを先に適用する。
+- staging の公開先は `user-assessment-staging.heyasupo-lab.com`。`papamo-user-assessment-staging` Worker と APAC 配置の専用D1を使い、lesson-admin の staging Supabase を共用する。デプロイはGit連携せず、任意のブランチ（基本は `develop`）から `pnpm run deploy:staging` で手動実行し、D1マイグレーションを先に適用する（§11）。
 - 共有・オーナー移譲の確認には2つの実Googleテストアカウントを別ブラウザプロファイルで使う。背景コーチはログイン用途に使わない。
 - サンプル10名の内訳は長期6（完了6回）、短期2（完了1〜2回）、新規2（空または下書き）で固定する。Webからの生成リクエストは最大3並列とし、途中失敗した分を隠さない。
 

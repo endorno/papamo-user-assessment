@@ -2,6 +2,14 @@ name = "papamo-user-assessment"
 main = "src/index.ts"
 compatibility_date = "2026-09-12"
 compatibility_flags = ["nodejs_compat"]
+# 本番は main への push で Workers Builds がデプロイする（docs/production-deployment.md）。
+# *.workers.dev とプレビューURLは使わず、カスタムドメインだけで公開する。
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "user-assessment.heyasupo-lab.com"
+custom_domain = true
 
 [assets]
 directory = "../web/dist"
@@ -11,17 +19,20 @@ run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "papamo-user-assessment"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_name = "papamo-user-assessment-production"
+database_id = "c50452e4-33cf-4f6f-b73b-03bf800cd958"
+# ローカル（wrangler dev・--local）の保存先は、この ID で決まる。本番の ID に連動させないため固定する。
+preview_database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 # 保護者向けレポートのPDFを Browser Run のヘッドレス Chrome で作る。
 [browser]
 binding = "BROWSER"
 
+# 本番の値。ローカルは .dev.vars で上書きする。
 [vars]
-SUPABASE_URL = "http://127.0.0.1:15421"
-SUPABASE_JWT_ISSUER = "http://127.0.0.1:15421/auth/v1"
+SUPABASE_URL = "https://jcdmiynddgaunozwandd.supabase.co"
+SUPABASE_JWT_ISSUER = "https://jcdmiynddgaunozwandd.supabase.co/auth/v1"
 SUPABASE_JWT_AUDIENCE = "authenticated"
 REPORT_GENERATOR = "rule_v1"
 APP_ENV = "production"

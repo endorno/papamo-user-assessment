@@ -2,6 +2,8 @@
 
 公開 URL は `https://user-assessment-staging.heyasupo-lab.com` です。Cloudflare Worker と D1 は本番から分離し、Supabase Auth は lesson-admin のステージングプロジェクトを共用します。
 
+本番は `main` への push で自動デプロイします（`docs/production-deployment.md`）。staging は任意のブランチから手動でデプロイでき、基本は `develop` を出します。
+
 ## 初回だけ行う設定
 
 ### 1. Web の Supabase 設定
@@ -76,7 +78,13 @@ pnpm --filter @papamo/api exec wrangler secret put GOOGLE_SERVICE_ACCOUNT_KEY --
 pnpm run deploy:staging
 ```
 
-このコマンドはステージング用の Web 環境変数でビルドし、`papamo-user-assessment-staging` Worker へ手動デプロイします。GitHub ブランチとの自動連携は使用しません。DB 変更を含む場合は、先に `pnpm db:migrate:staging` を実行してください。
+このコマンドはステージング用の Web 環境変数でビルドし、`papamo-user-assessment-staging` Worker へ手動デプロイします。いまチェックアウトしているブランチがそのまま出ます（基本は `develop`。確かめたい機能のブランチを直接出してもかまいません）。GitHub ブランチとの自動連携は使用しません。DB 変更を含む場合は、先に `pnpm db:migrate:staging` を実行してください。
+
+デプロイのメッセージに「ブランチ名 コミット」（未コミットの変更があれば `-dirty`）を残すので、いま staging に出ている版は Cloudflare ダッシュボードの Deployments か次のコマンドで確かめられます。
+
+```bash
+pnpm --filter @papamo/api exec wrangler deployments list --env staging
+```
 
 ## デプロイ後の確認
 

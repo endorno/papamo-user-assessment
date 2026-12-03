@@ -12,7 +12,7 @@
     "dev": "pnpm --parallel --filter @papamo/api --filter @papamo/web run dev",
     "build": "pnpm -r build",
     "build:staging": "pnpm --filter @papamo/shared build && pnpm --filter @papamo/web build:staging && pnpm --filter @papamo/api build",
-    "deploy:staging": "pnpm run build:staging && pnpm --filter @papamo/api exec wrangler deploy --env staging",
+    "deploy:staging": "pnpm run build:staging && pnpm --filter @papamo/api exec wrangler deploy --env staging --message \"$(git rev-parse --abbrev-ref HEAD) $(git describe --always --dirty)\"",
     "test": "pnpm -r test",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
