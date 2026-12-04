@@ -1,0 +1,7 @@
+# 開発ツールのバージョン（mise で管理）。初回は `mise trust && mise install` を実行する
+# - Node は本番ビルド（Workers Builds の既定 = 24 系）とメジャーバージョンをそろえる。
+#   Node 25 以降は組み込みの localStorage が jsdom のものを隠し、web のテストが落ちる
+# - pnpm は package.json の packageManager と同じ版にそろえる（変えるときは両方直す）
+[tools]
+node = "24"
+pnpm = "10.33.0"

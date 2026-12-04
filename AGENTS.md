@@ -161,6 +161,7 @@
 .
 ├── AGENTS.md
 ├── package.json                 # workspace ルート。lint/test/build を束ねる
+├── mise.toml                    # Node / pnpm の版（§4）
 ├── pnpm-workspace.yaml
 ├── reference/                   # 参照専用（ビルド・テスト対象外）
 │   ├── design-mock.html         # PdM 承認済みモック（v1）。画面構成・挙動の参考。項目定義の正は design-mock-v2.html
@@ -254,7 +255,7 @@ VITE_SUPABASE_ANON_KEY=...   # reference/papamo-lesson-admin/.env.local の同�
 - D1 のバインディング名は `DB`、`database_name` は `papamo-user-assessment`。ローカルは `wrangler dev` が `.wrangler/` 配下に自動で作る。
 - Browser Run のバインディング名は `BROWSER`。ローカルは `wrangler dev` が最初のPDF生成時に Chrome をダウンロードして起動する（初回だけ数十秒かかる）。ローカルの Chrome には絵文字フォントが無く、レポート内の一部の絵文字が □ になる。本番の Browser Run には Noto Color Emoji と日本語フォントが入っている。
 - Orca でワークツリーを作ると、`.worktreeinclude` に列挙した `.dev.vars` / `.env.local` / `.env.staging.local` が元のチェックアウトからコピーされ、`orca.yaml` の setup で `pnpm install` → `pnpm -r build` → ローカル D1 マイグレーションを行う。`node_modules` とローカル D1 はワークツリーごとに別々に持つ（共有しない）。
-- 動作環境：Node 24 / pnpm 10.33 / wrangler 4 で確認。`engines.node` は `>=22`。依存のバージョンは初回 install 時に最新安定版で解決し、**lockfile をコミットする**。
+- 動作環境：Node 24 / pnpm 10.33 / wrangler 4 で確認。Node と pnpm の版はリポジトリ直下の `mise.toml` で指定する（初回は `mise trust && mise install`。2026-12-04）。Node 25 以降は組み込みの `localStorage` が jsdom のものを隠して web のテストが落ちるため、手元でも Node 24 を使う。pnpm は `package.json` の `packageManager` とそろえる。`engines.node` は `>=22`。依存のバージョンは初回 install 時に最新安定版で解決し、**lockfile をコミットする**。
 
 ### 4.1 公式リリース前のデータとマイグレーション
 

@@ -4,9 +4,10 @@
 
 ## セットアップ
 
-Node.js 22 以上と pnpm 10 を用意し、リポジトリのルートで実行します。
+Node.js と pnpm の版はリポジトリ直下の `mise.toml` で指定しています（Node.js 24 / pnpm 10.33.0）。[mise](https://mise.jdx.dev/) を入れ、リポジトリのルートで実行します。
 
 ```bash
+mise trust && mise install   # mise.toml の Node.js / pnpm を入れる（初回だけ）
 pnpm install
 pnpm -r build
 pnpm -r test
