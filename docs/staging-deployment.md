@@ -90,6 +90,8 @@ pnpm --filter @papamo/api exec wrangler deployments list --env staging
 
 ```bash
 curl -fsS https://user-assessment-staging.heyasupo-lab.com/api/health
+# 検索結果に出さない印（x-robots-tag: noindex, nofollow）が付いているか
+curl -sSI https://user-assessment-staging.heyasupo-lab.com/ | grep -i x-robots-tag
 ```
 
 ブラウザでは次を確認します。

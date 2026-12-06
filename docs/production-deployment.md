@@ -88,6 +88,8 @@ pnpm --filter @papamo/api exec wrangler secret put GOOGLE_SERVICE_ACCOUNT_KEY --
 
 ```bash
 curl -fsS https://user-assessment.heyasupo-lab.com/api/health
+# 検索結果に出さない印（x-robots-tag: noindex, nofollow）が付いているか
+curl -sSI https://user-assessment.heyasupo-lab.com/ | grep -i x-robots-tag
 ```
 
 ブラウザでは次を確認します。

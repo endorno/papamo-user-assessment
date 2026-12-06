@@ -1,0 +1,5 @@
+# コーチ専用のツールなので検索結果に出さない。止め方は noindex（_headers の X-Robots-Tag と index.html の meta）。
+# ここで Disallow にしないこと。クロールを止めると noindex が読まれず、外部からのリンクで URL だけ検索結果に残ることがある。
+# 本番・staging のドメインでは、この前に Cloudflare の「管理された robots.txt」（AI の学習用クローラーの拒否）が付く。
+User-agent: *
+Allow: /

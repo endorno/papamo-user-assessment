@@ -603,6 +603,7 @@ export interface ReportGenerator {
 - `apps/api/wrangler.toml` の最上位が本番、`[env.staging]` が staging。ローカルは `.dev.vars` で `[vars]` を上書きする（§4）。本番の D1 には固定の `preview_database_id`（`0000…`）を付けている。ローカル（`wrangler dev`・`--local`）の D1 の保存先は `preview_database_id`（無ければ `database_id`）で決まるため、本番の ID と切り離し、ID を変えてもローカルの DB が空の別物にならないようにする。デプロイとリモートの操作は `database_id` を使う。
 - `workers_dev`・`preview_urls` は本番・staging とも無効にし、カスタムドメインだけで公開する。
   未定義の `/api/*` は Hono 側で JSON の 404 を返す（SPA のフォールバックに流さない）。
+- 検索結果に出さない（コーチ専用のため。2026-12-06）。`apps/web/public/_headers` の `X-Robots-Tag: noindex, nofollow`（SPA のフォールバックの応答にも付く）と `index.html` の `<meta name="robots">` で止める。`robots.txt` ではクロールを止めない（止めると noindex が読まれず、URL だけ検索結果に残ることがある）。heyasupo-lab.com のゾーンでは Cloudflare の「管理された robots.txt」が有効で、`apps/web/public/robots.txt` の前に AI の学習用クローラーの拒否が付く。ゾーン全体の設定なので、このリポジトリの都合では変えない。API の JSON には付けない（認証が無ければ 401 で中身が出ないため）。
 - D1 マイグレーションは自動化しない（Workers Builds の自動発行トークンに D1 の権限が無いため。2026-12-04）。マイグレーションを含む変更は、**`main` へ push する前に** `pnpm db:migrate:production` を手で実行する（公式リリース後のマイグレーションは追記だけなので、DB が先に進んでいても動いているコードは壊れない。§4.1）。PR の説明に必ず明記する。staging は `pnpm db:migrate:staging` を `deploy:staging` の前に。実行前に対象環境のD1 IDを確認する。
 - バインディングは環境に継承されないため、`[browser]` は `[env.staging.browser]` にも書く。Browser Run の利用枠は Workers Free で1日10分、Paid で月10時間（超過は従量）。PDF 1件は数秒。
 - Secrets は `wrangler secret put`（staging は `--env staging`）。リポジトリに置かない。いまあるのは `GOOGLE_SERVICE_ACCOUNT_KEY`（Drive 保存用。環境ごとに入れる。`docs/google-drive.md`）。Drive の保存先フォルダ（`DRIVE_ROOT_FOLDER_ID`）は当面 local・staging・本番で同じ。
