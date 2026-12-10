@@ -100,6 +100,7 @@ function serializeChild(
     id: row.id,
     name: row.name,
     honorific: row.honorific as Honorific,
+    memberNumber: row.memberNumber,
     gender: row.gender as Gender,
     gradeCode,
     gradeBaseYear: row.gradeBaseYear,
@@ -265,6 +266,7 @@ export async function createChild(env: Env, coachId: string, input: ChildCreateR
       ownerShareCode: newShareCode(),
       createdBy: coachId,
       name: input.name,
+      memberNumber: input.memberNumber,
       honorific: input.honorific,
       gender: input.gender,
       gradeCode: input.gradeCode,
@@ -405,6 +407,7 @@ export async function getChildForCoach(env: Env, childId: string, coachId: strin
 export async function patchChild(env: Env, childId: string, input: ChildPatchRequest) {
   await dbFor(env).update(children).set({
     ...(input.name === undefined ? {} : { name: input.name }),
+    ...(input.memberNumber === undefined ? {} : { memberNumber: input.memberNumber }),
     ...(input.honorific === undefined ? {} : { honorific: input.honorific }),
     ...(input.gender === undefined ? {} : { gender: input.gender }),
     ...(input.joinedMonth === undefined ? {} : { joinedMonth: input.joinedMonth }),

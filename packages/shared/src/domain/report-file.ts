@@ -1,5 +1,4 @@
 import type { Honorific } from '../schema/assessment';
-import { shortChildId } from './child-id';
 
 const HONORIFIC_LABELS: Record<Honorific, string> = {
   kun: 'くん',
@@ -16,12 +15,12 @@ export type ReportAudience = 'parent' | 'coach';
 
 /**
  * レポートPDFのファイル名（拡張子なし）。ダウンロードとGoogleドライブで同じ名前にする。
- * 同じお名前のお子さまのPDFを同じフォルダに保存しても上書きしないよう、短縮IDを入れる。
+ * 他の台帳と突き合わせやすいよう会員番号を先頭に置き、同じお名前のお子さまのPDFもこれで見分ける。
  */
 export function reportFileTitle(
-  report: { childId: string; childName: string; honorific: Honorific; seqNo: number },
+  report: { memberNumber: string; childName: string; honorific: Honorific; seqNo: number },
   audience: ReportAudience,
 ) {
-  const title = `育ちマップ_${report.childName}${honorificLabel(report.honorific)}_${shortChildId(report.childId)}_第${report.seqNo}回`;
+  const title = `${report.memberNumber}_育ちマップ_${report.childName}${honorificLabel(report.honorific)}_第${report.seqNo}回`;
   return audience === 'coach' ? `${title}_コーチ用` : title;
 }

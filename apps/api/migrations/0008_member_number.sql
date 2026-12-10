@@ -1,0 +1,1 @@
+ALTER TABLE `children` ADD `member_number` text DEFAULT 'CR00000000' NOT NULL;

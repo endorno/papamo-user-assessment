@@ -195,6 +195,7 @@ describe('API ルート結合', () => {
         gender: 'girl',
         gradeCode: 'e1',
         joinedMonth: '2026-09',
+        memberNumber: 'CR12345678',
       }),
     });
     expect(createResponse.status).toBe(201);
@@ -284,6 +285,27 @@ describe('API ルート結合', () => {
     expect(draftDeletion.status).toBe(204);
   });
 
+  it('会員番号は登録で必須にし、英数字だけを受け付け、あとから直せる', async () => {
+    const client = await createTestClient();
+    await onboard(client);
+    const input = { name: 'かい', honorific: 'kun', gradeCode: 'e1', joinedMonth: '2026-09' };
+    for (const body of [input, { ...input, memberNumber: '12345678' }, { ...input, memberNumber: 'CR1234-5678' }]) {
+      const response = await request(client, '/children', { method: 'POST', body: JSON.stringify(body) });
+      expect(response.status).toBe(400);
+    }
+
+    // 全角・小文字で届いてもそろえて保存する。
+    const created = await request(client, '/children', { method: 'POST', body: JSON.stringify({ ...input, memberNumber: 'ｃｒ１２３ab' }) });
+    expect(created.status).toBe(201);
+    const child = childResponseSchema.parse(await created.json()).child;
+    expect(child.memberNumber).toBe('CR123AB');
+
+    expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR' }) })).status).toBe(400);
+    const patched = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR87654321' }) });
+    expect(patched.status).toBe(200);
+    expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe('CR87654321');
+  });
+
   it('存在しない年月とマスタ外のつまずきを400で拒否する', async () => {
     const client = await createTestClient();
     await onboard(client);
@@ -294,6 +316,7 @@ describe('API ルート結合', () => {
         honorific: 'san',
         gradeCode: 'e1',
         joinedMonth: '2026-13',
+        memberNumber: 'CR12345678',
       }),
     });
     expect(invalidChild.status).toBe(400);
@@ -343,7 +366,7 @@ describe('API ルート結合', () => {
 
     const createResponse = await request(client, '/children', {
       method: 'POST',
-      body: JSON.stringify({ name: '上限超え', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-09' }),
+      body: JSON.stringify({ name: '上限超え', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-09', memberNumber: 'CR12345678' }),
     });
     expect(createResponse.status).toBe(409);
     await expect(createResponse.json()).resolves.toMatchObject({

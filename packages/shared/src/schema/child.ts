@@ -49,6 +49,8 @@ export const childViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   honorific: honorificSchema,
+  /** 会員番号（予約システムの番号。兄弟で同じことがある）。同じお名前のお子さまを見分けるのにも使う。 */
+  memberNumber: z.string(),
   gender: genderSchema,
   gradeCode: gradeCodeSchema,
   gradeBaseYear: z.number().int(),

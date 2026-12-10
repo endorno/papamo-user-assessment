@@ -20,6 +20,7 @@ const baseChild = {
   id: 'child-1',
   name: 'そうた',
   honorific: 'kun' as const,
+  memberNumber: 'CR10000001',
   gender: 'boy' as const,
   gradeCode: 'e3' as const,
   gradeBaseYear: 2026,
@@ -191,7 +192,7 @@ describe('担当の子ども一覧', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ children: many })));
     renderHomePage();
 
-    const filter = await screen.findByLabelText('お名前・IDでしぼり込む');
+    const filter = await screen.findByLabelText('お名前・会員番号でしぼり込む');
     fireEvent.change(filter, { target: { value: 'そう' } });
 
     const settled = screen.getByRole('region', { name: '次の予定まで余裕あり' });
@@ -199,21 +200,24 @@ describe('担当の子ども一覧', () => {
     expect(within(settled).queryByText('こども1')).not.toBeInTheDocument();
   });
 
-  it('同じお名前のお子さまは、名前の横の短縮IDでしぼり込める', async () => {
+  it('同じお名前のお子さまは、名前の横の会員番号の一部でしぼり込め、同じ番号の兄弟はどちらも残る', async () => {
+    const memberNumbers = ['CR12345678', 'CR87654321', 'CR12345678'];
     const many = Array.from({ length: 9 }, (_, index) => ({
       ...settledChild,
-      id: `01K7A3B4C5D6E7F8G9HJKM${['7K3Q', 'PRST'][index] ?? `AB${index}${index}`}`,
-      name: index < 2 ? 'そうた' : `こども${index}`,
+      id: `child-${index}`,
+      memberNumber: memberNumbers[index] ?? `CR5000000${index}`,
+      name: index < 2 ? 'そうた' : index === 2 ? 'ゆうた' : `こども${index}`,
     }));
     vi.stubGlobal('fetch', vi.fn(async () => response({ children: many })));
     renderHomePage();
 
-    fireEvent.change(await screen.findByLabelText('お名前・IDでしぼり込む'), { target: { value: '#7k3q' } });
+    fireEvent.change(await screen.findByLabelText('お名前・会員番号でしぼり込む'), { target: { value: 'cr1234' } });
 
     const settled = screen.getByRole('region', { name: '次の予定まで余裕あり' });
     expect(within(settled).getAllByText('そうた')).toHaveLength(1);
-    expect(within(settled).getByText('#7K3Q')).toBeInTheDocument();
-    expect(within(settled).queryByText('#PRST')).not.toBeInTheDocument();
+    expect(within(settled).getByText('ゆうた')).toBeInTheDocument();
+    expect(within(settled).getAllByText('CR12345678', { exact: false })).toHaveLength(2);
+    expect(within(settled).queryByText('CR87654321', { exact: false })).not.toBeInTheDocument();
   });
 
   it('カードは常に子どもページへ行き、入力中のときだけその回へのボタンを添える', async () => {

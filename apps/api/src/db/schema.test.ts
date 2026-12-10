@@ -29,6 +29,7 @@ describe('D1データ制約', () => {
       gender: 'unspecified',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
+      memberNumber: 'CR12345678',
     });
     const now = new Date().toISOString();
 
@@ -57,6 +58,35 @@ describe('D1データ制約', () => {
         'UPDATE children SET joined_month = ? WHERE id = ?',
       ).bind(joinedMonth, child.id).run()).rejects.toThrow(/CHECK constraint/);
     }
+
+    // 会員番号は英大文字と数字だけ（列の CHECK は Drizzle で書けないため、トリガーで守る）。
+    for (const memberNumber of ['', 'cr123', 'CR-123', 'ＣＲ１２３', 'CR 123', `CR${'1'.repeat(31)}`]) {
+      await expect(testEnv.DB.prepare(
+        'UPDATE children SET member_number = ? WHERE id = ?',
+      ).bind(memberNumber, child.id).run()).rejects.toThrow(/invalid member number/);
+    }
+  });
+
+  it('会員番号を入れずに作った行（列を足す前のお子さま）には仮の番号が入り、兄弟の重複も入れられる', async () => {
+    const coach = await upsertCoach(testEnv, {
+      id: crypto.randomUUID(),
+      email: `${crypto.randomUUID()}@example.com`,
+    });
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+    await testEnv.DB.prepare(`
+      INSERT INTO children (
+        id, share_code, owner_share_code, created_by, name, honorific, gender, grade_code, grade_base_year,
+        joined_month, ext_unlocked, created_at, updated_at
+      ) VALUES (?, 'AAAABBBB', 'CCCCDDDD', ?, '既存', 'chan', 'unspecified', 'k2', 2026, '2026-09', 0, ?, ?)
+    `).bind(id, coach.id, now, now).run();
+    const stored = await testEnv.DB.prepare('SELECT member_number FROM children WHERE id = ?').bind(id).first<{ member_number: string }>();
+    expect(stored?.member_number).toBe('CR00000000');
+
+    const input = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-09', memberNumber: 'CR55550000' };
+    const sister = await createChild(testEnv, coach.id, { ...input, name: 'あね' });
+    const brother = await createChild(testEnv, coach.id, { ...input, name: 'おとうと' });
+    expect([sister.memberNumber, brother.memberNumber]).toEqual(['CR55550000', 'CR55550000']);
   });
 
   it('子どもごとの下書き1件をDBで保証する', async () => {
@@ -70,6 +100,7 @@ describe('D1データ制約', () => {
       gender: 'unspecified',
       gradeCode: 'k2',
       joinedMonth: '2026-09',
+      memberNumber: 'CR12345678',
     });
     const assessment = await createAssessment(testEnv, child.id, coach.id, false);
     const id = crypto.randomUUID();

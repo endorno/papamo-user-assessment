@@ -36,6 +36,7 @@ async function createFixture(name = 'ゆい') {
     gender: 'unspecified',
     gradeCode: 'k2',
     joinedMonth: '2026-09',
+    memberNumber: 'CR12345678',
   });
   return { coach, child };
 }
@@ -138,6 +139,7 @@ describe('アセスメントサービス', () => {
       gender: 'unspecified',
       gradeCode: 'k2',
       joinedMonth: '2026-09',
+      memberNumber: 'CR12345678',
     });
     const created = await createAssessment(testEnv, child.id, coach.id, false);
     const draft = JSON.parse(created.data) as {
@@ -184,6 +186,7 @@ describe('アセスメントサービス', () => {
       gender: 'unspecified',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
+      memberNumber: 'CR12345678',
     });
     const draft = await createAssessment(testEnv, child.id, coach.id, false);
     await setArchiveState(testEnv, child.id, true);

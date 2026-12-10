@@ -18,9 +18,9 @@ import { apiRequest } from '../api/client';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AdminPageHead } from '../components/AdminPageHead';
 import { AppHeader } from '../components/AppHeader';
-import { ChildShortId } from '../components/ChildId';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { CoachCombobox } from '../components/CoachCombobox';
+import { ChildMemberNumber } from '../components/MemberNumber';
 import { Pagination } from '../components/Pagination';
 import {
   coachLabel,
@@ -95,7 +95,7 @@ function ChildRow({
         <Link className={adminStyles.childLink} to={`/admin/children/${child.id}`}>
           {child.name}{honorificLabel(child.honorific)}
         </Link>
-        {' '}<ChildShortId id={child.id} />
+        {' '}<ChildMemberNumber memberNumber={child.memberNumber} />
         {child.archivedAt ? <span className={adminStyles.archivedTag}>アーカイブ中</span> : null}
         {selectedRole ? <span className={adminStyles.roleTag}>{selectedRole === 'owner' ? 'オーナー' : 'メンバー'}</span> : null}
         <span className={adminStyles.cellSub}>{child.grade.name}</span>
@@ -279,7 +279,7 @@ export function AdminChildrenPage() {
                 type="search"
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
-                placeholder="お名前・#ID・共有コード・コーチ名・メール"
+                placeholder="お名前・会員番号・共有コード・コーチ名・メール"
                 autoComplete="off"
                 enterKeyHint="search"
               />

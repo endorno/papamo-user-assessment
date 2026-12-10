@@ -31,6 +31,10 @@ export const children = sqliteTable(
     ownerShareCode: text('owner_share_code').notNull().unique(),
     createdBy: text('created_by').notNull().references(() => coaches.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
+    // 会員番号（他の台帳と突き合わせる外部ID。いまは予約システムの「CR」で始まる番号）。兄弟で同じ番号があるので UNIQUE にしない。
+    // 既定値は列を足す前に登録していたお子さまに入れた仮の番号（MEMBER_NUMBER_PLACEHOLDER）。新しく登録するときは API が必ず入れる。
+    // 英大文字と数字だけであることは、マイグレーション 0009 のトリガーで守る（列の CHECK は Drizzle で書けないため）。
+    memberNumber: text('member_number').notNull().default('CR00000000'),
     honorific: text('honorific').notNull(),
     gender: text('gender').notNull().default('unspecified'),
     gradeCode: text('grade_code').notNull(),

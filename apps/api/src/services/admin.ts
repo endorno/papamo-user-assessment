@@ -6,8 +6,8 @@ import {
   ADMIN_SHARE_CODE_SEARCH_MIN_LENGTH,
   formatShareCode,
   lastDueAssessedOn,
+  normalizeMemberNumber,
   normalizeShareCode,
-  SHORT_CHILD_ID_LENGTH,
   scheduleStateOf,
   todayInJst,
   type AdminAuditAction,
@@ -95,6 +95,7 @@ function adminChildOf(row: ChildRow, links: LinkRow[], assessmentsForChild: List
     id: row.id,
     name: row.name,
     honorific: row.honorific as Honorific,
+    memberNumber: row.memberNumber,
     gradeCode: row.gradeCode as AdminChild['gradeCode'],
     grade: gradeOf(row, today),
     joinedMonth: row.joinedMonth,
@@ -118,19 +119,14 @@ function likeContains(target: SQLWrapper, value: string): SQL {
 }
 
 /**
- * 一覧の検索。お名前・ID・共有コード・担当コーチの名前とメールのどれかに当たれば出す。
- * ID は担当一覧のしぼり込み（matchesChildId）と同じく、短縮IDは一部一致、IDの全体は完全一致。
+ * 一覧の検索。お名前・会員番号・共有コード・担当コーチの名前とメールのどれかに当たれば出す。
+ * 会員番号は担当一覧のしぼり込み（matchesMemberNumber）と同じく一部一致で、兄弟で同じ番号なら全員が当たる。
  */
 function searchCondition(keyword: string): SQL | undefined {
   if (!keyword) return undefined;
   const conditions: SQL[] = [likeContains(children.name, keyword)];
-  const id = keyword.replace(/^#/, '').toUpperCase();
-  if (id) {
-    conditions.push(
-      likeContains(sql`upper(substr(${children.id}, ${-SHORT_CHILD_ID_LENGTH}))`, id),
-      sql`upper(${children.id}) = ${id}`,
-    );
-  }
+  const memberNumber = normalizeMemberNumber(keyword);
+  if (memberNumber) conditions.push(likeContains(children.memberNumber, memberNumber));
   const code = normalizeShareCode(keyword);
   if (code.length >= ADMIN_SHARE_CODE_SEARCH_MIN_LENGTH) {
     conditions.push(likeContains(children.shareCode, code), likeContains(children.ownerShareCode, code));

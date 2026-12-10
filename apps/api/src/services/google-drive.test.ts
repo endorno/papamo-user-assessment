@@ -113,14 +113,14 @@ describe('Googleドライブの REST クライアント', () => {
     await expect(client.get('missing')).resolves.toBeNull();
     await expect(client.replacePdf('missing', 'a.pdf', new Uint8Array([1]))).resolves.toBe(false);
     await expect(client.get('folder')).resolves.toEqual({ id: 'folder', name: 'はるとくん', parents: ['coach'], trashed: true });
-    await client.update('folder', { name: 'はるとくん_7K3Q', moveTo: 'new-coach', moveFrom: ['coach'] });
+    await client.update('folder', { name: 'CR12345678_はるとくん', moveTo: 'new-coach', moveFrom: ['coach'] });
     await client.shareAsReader('coach-folder', 'coach@gmail.com');
     await client.trash('file');
 
     const [, , , moved, shared, trashed] = fake.requests;
     expect(moved?.url.searchParams.get('addParents')).toBe('new-coach');
     expect(moved?.url.searchParams.get('removeParents')).toBe('coach');
-    expect(JSON.parse(moved!.body)).toEqual({ name: 'はるとくん_7K3Q' });
+    expect(JSON.parse(moved!.body)).toEqual({ name: 'CR12345678_はるとくん' });
     expect(shared?.url.pathname).toBe('/drive/v3/files/coach-folder/permissions');
     expect(shared?.url.searchParams.get('sendNotificationEmail')).toBe('false');
     expect(JSON.parse(shared!.body)).toEqual({ type: 'user', role: 'reader', emailAddress: 'coach@gmail.com' });
@@ -131,7 +131,7 @@ describe('Googleドライブの REST クライアント', () => {
     const { credentials } = await testCredentials();
     const unavailable = () => Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
     const forbidden = Response.json(
-      { error: { message: 'はるとくん_7K3Q に書き込めません', errors: [{ reason: 'insufficientFilePermissions' }] } },
+      { error: { message: 'CR12345678_はるとくん に書き込めません', errors: [{ reason: 'insufficientFilePermissions' }] } },
       { status: 403 },
     );
     const fake = fakeFetch([unavailable(), Response.json({ id: 'folder-1' }), forbidden]);

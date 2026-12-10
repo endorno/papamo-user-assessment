@@ -6,7 +6,6 @@ import {
   meResponseSchema,
   reportDriveEventSchema,
   reportResponseSchema,
-  shortChildId,
   type ReportDriveEvent,
 } from '@papamo/shared';
 import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
@@ -119,9 +118,10 @@ describe('Googleドライブへのレポート保存', () => {
     // コーチには自分のフォルダの閲覧権限だけを付ける。
     expect(drive.shares).toEqual([{ id: coachFolder!.id, email: owner.email }]);
     const [childFolder] = drive.live(coachFolder!.id, 'folder');
-    expect(childFolder?.name).toBe(`れんちゃん_${shortChildId(child.id)}`);
+    // 他の台帳と突き合わせやすいよう、フォルダ名とファイル名の先頭に会員番号を置く。
+    expect(childFolder?.name).toBe('CR12345678_れんちゃん');
     const files = drive.live(childFolder!.id, 'pdf');
-    const title = `育ちマップ_れんちゃん_${shortChildId(child.id)}_第1回`;
+    const title = 'CR12345678_育ちマップ_れんちゃん_第1回';
     expect(files.map((file) => file.name).sort()).toEqual([`${title}.pdf`, `${title}_コーチ用.pdf`]);
     // 紙面は1回だけ送り、保護者向けはコーチ用の紙面を除いたページを、文書名をそれぞれの名前にして書き出す。
     expect(new TextDecoder().decode(drive.items.get(idFromUrl(saved.coachFileUrl)!)!.content)).toBe(`all|${title}_コーチ用|${COACH_HTML}`);
@@ -157,6 +157,62 @@ describe('Googleドライブへのレポート保存', () => {
     expect(resaved).toMatchObject({ upToDate: true, coachFileUrl: saved.coachFileUrl, parentFileUrl: saved.parentFileUrl });
     expect([...drive.items.values()].filter((item) => item.kind === 'pdf')).toHaveLength(2);
     expect([...drive.items.values()].filter((item) => item.kind === 'folder')).toHaveLength(3);
+  });
+
+  it('会員番号やお名前を直したら、次の保存でフォルダとファイルの名前を合わせる', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'そら', 'CR00000000');
+    const assessment = await createCompletedAssessment(owner, child.id);
+    const first = await savedDrive(saveToDrive(owner, assessment.id, (await fetchReport(owner, assessment.id)).report.generatedAt));
+
+    const patched = await request(owner, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR24680000' }) });
+    expect(patched.status).toBe(200);
+    await updateReport(owner, assessment.id);
+    const updated = await fetchReport(owner, assessment.id);
+    expect(updated.memberNumber).toBe('CR24680000');
+    const resaved = await savedDrive(saveToDrive(owner, assessment.id, updated.report.generatedAt));
+
+    expect(resaved).toMatchObject({ folderUrl: first.folderUrl, coachFileUrl: first.coachFileUrl, parentFileUrl: first.parentFileUrl });
+    const folderId = idFromUrl(resaved.folderUrl)!;
+    expect(drive.items.get(folderId)?.name).toBe('CR24680000_そらちゃん');
+    expect(drive.live(folderId, 'pdf').map((file) => file.name).sort())
+      .toEqual(['CR24680000_育ちマップ_そらちゃん_第1回.pdf', 'CR24680000_育ちマップ_そらちゃん_第1回_コーチ用.pdf']);
+  });
+
+  it('会員番号を入れる前のフォルダは名前もPDFも変えずに残し、次の保存から新しいフォルダに作る', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'みな', 'CR13572468');
+    const assessment = await createCompletedAssessment(owner, child.id);
+    const first = await savedDrive(saveToDrive(owner, assessment.id, (await fetchReport(owner, assessment.id)).report.generatedAt));
+    // 会員番号を入れる前の名前のフォルダとPDFにし、マイグレーション 0009 と同じくお子さまのフォルダの記録を外す。
+    const legacyFolderId = idFromUrl(first.folderUrl)!;
+    drive.items.get(legacyFolderId)!.name = 'みなちゃん_7K3Q';
+    for (const file of drive.live(legacyFolderId, 'pdf')) file.name = file.name.replace('CR13572468_育ちマップ_みなちゃん', '育ちマップ_みなちゃん_7K3Q');
+    const legacyFiles = drive.live(legacyFolderId, 'pdf').map((file) => ({ ...file }));
+    await testEnv.DB.prepare('UPDATE children SET drive_folder_id = NULL WHERE id = ?').bind(child.id).run();
+
+    // 過去のレポートの画面からは、元のフォルダのPDFをそのまま開ける。
+    const before = await fetchReport(owner, assessment.id);
+    expect(before.drive).toMatchObject({ folderUrl: null, parentFileUrl: first.parentFileUrl, coachFileUrl: first.coachFileUrl, upToDate: true });
+
+    await updateReport(owner, assessment.id);
+    const resaved = await savedDrive(saveToDrive(owner, assessment.id, (await fetchReport(owner, assessment.id)).report.generatedAt));
+
+    const newFolderId = idFromUrl(resaved.folderUrl)!;
+    expect(newFolderId).not.toBe(legacyFolderId);
+    expect(drive.items.get(newFolderId)).toMatchObject({ name: 'CR13572468_みなちゃん', parents: drive.items.get(legacyFolderId)!.parents });
+    expect(drive.live(newFolderId, 'pdf').map((file) => file.name).sort())
+      .toEqual(['CR13572468_育ちマップ_みなちゃん_第1回.pdf', 'CR13572468_育ちマップ_みなちゃん_第1回_コーチ用.pdf']);
+    expect(resaved.coachFileUrl).not.toBe(first.coachFileUrl);
+    // 元のフォルダは名前も中身もそのまま。
+    expect(drive.items.get(legacyFolderId)?.name).toBe('みなちゃん_7K3Q');
+    expect(drive.live(legacyFolderId, 'pdf')).toEqual(legacyFiles);
+    const detail = childDetailResponseSchema.parse(await (await request(owner, `/children/${child.id}`)).json()).child;
+    expect(detail.driveFolderUrl).toBe(resaved.folderUrl);
   });
 
   it('取り込んだコーチも保存でき、保存先はオーナーのフォルダのまま。オーナー移譲でフォルダごと移る', async () => {

@@ -1,10 +1,23 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 
-import { GRADES, monthOfDate, todayInJst, childViewSchema, type Gender, type GradeCode, type Honorific } from '@papamo/shared';
+import {
+  GRADES,
+  isValidMemberNumberBody,
+  MEMBER_NUMBER_FORMAT_MESSAGE,
+  memberNumberFromBody,
+  monthOfDate,
+  normalizeMemberNumberBody,
+  todayInJst,
+  childViewSchema,
+  type Gender,
+  type GradeCode,
+  type Honorific,
+} from '@papamo/shared';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
+import { MemberNumberInput } from '../components/MemberNumber';
 import { MonthSelect } from '../components/MonthSelect';
 import { useToast } from '../components/Toast';
 import { honorificLabel } from '../utils/display';
@@ -15,6 +28,9 @@ export function NewChildPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState('');
+  // 他の台帳と突き合わせるため必須。接頭辞（CR）の続きだけを持つ。
+  const [memberNumberBody, setMemberNumberBody] = useState('');
+  const [memberNumberInvalid, setMemberNumberInvalid] = useState(false);
   const [honorific, setHonorific] = useState<Honorific>('chan');
   const [gender, setGender] = useState<Gender>('unspecified');
   // 学年はレポートに出て、4/1 に自動で進級する起点にもなるため、既定値は置かずに必ず選ばせる。
@@ -26,13 +42,19 @@ export function NewChildPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session || !gradeCode) return;
+    if (!isValidMemberNumberBody(normalizeMemberNumberBody(memberNumberBody))) {
+      setMemberNumberInvalid(true);
+      setError(MEMBER_NUMBER_FORMAT_MESSAGE);
+      return;
+    }
 
     setSubmitting(true);
+    setMemberNumberInvalid(false);
     setError(null);
     try {
       const response = await apiRequest<unknown>('/children', session, {
         method: 'POST',
-        body: JSON.stringify({ name, honorific, gender, gradeCode, joinedMonth }),
+        body: JSON.stringify({ name, memberNumber: memberNumberFromBody(memberNumberBody), honorific, gender, gradeCode, joinedMonth }),
       });
       const parsed = childViewSchema.safeParse((response as { child?: unknown }).child);
       if (!parsed.success) throw new Error('登録結果を読み込めませんでした。');
@@ -72,6 +94,10 @@ export function NewChildPage() {
                   <option value="san">さん</option>
                 </select>
               </div>
+            </div>
+            <div className={styles.formField}>
+              <label htmlFor="child-member-number">会員番号</label>
+              <MemberNumberInput id="child-member-number" value={memberNumberBody} onChange={setMemberNumberBody} invalid={memberNumberInvalid} />
             </div>
             <div className={styles.formField}>
               <label htmlFor="child-gender">性別</label>

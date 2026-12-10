@@ -185,6 +185,8 @@ export const reportDriveSchema = z.object({
 export const reportResponseSchema = z.object({
   // レポート画面が子どもページへ戻れるよう、本文とは別に所属を返す。
   childId: z.string(),
+  /** PDFのファイル名の先頭に付ける会員番号（紙面には出さない）。 */
+  memberNumber: z.string(),
   assessmentId: z.string(),
   report: reportContentSchema,
   /** レポート作成後に入力を編集し、まだ反映していないか。 */

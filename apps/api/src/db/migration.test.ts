@@ -17,6 +17,8 @@ describe('D1初期マイグレーション', () => {
       '0005_remove_ppi_memo.sql',
       '0006_remove_wants.sql',
       '0007_admin_audit_logs.sql',
+      '0008_member_number.sql',
+      '0009_member_number_rules.sql',
     ]);
 
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
@@ -26,6 +28,7 @@ describe('D1初期マイグレーション', () => {
     expect(childColumns.results.map(({ name }) => name)).not.toContain('goals');
     expect(childColumns.results.map(({ name }) => name)).toContain('joined_month');
     expect(childColumns.results.map(({ name }) => name)).not.toContain('joined_on');
+    expect(childColumns.results.map(({ name }) => name)).toContain('member_number');
 
     const reportColumns = await testEnv.DB.prepare('PRAGMA table_info(reports)').all<{ name: string }>();
     expect(reportColumns.results.map(({ name }) => name)).toContain('assessment_input');
@@ -56,6 +59,8 @@ describe('D1初期マイグレーション', () => {
       ORDER BY name
     `).all<{ name: string }>();
     expect(triggers.results.map(({ name }) => name)).toEqual([
+      'children_member_number_format_insert',
+      'children_member_number_format_update',
       'reports_assessment_consistency_insert',
       'reports_assessment_consistency_update',
     ]);

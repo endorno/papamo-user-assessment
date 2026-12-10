@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isValidMemberNumber, MEMBER_NUMBER_FORMAT_MESSAGE, normalizeMemberNumber } from '../domain/member-number';
 import {
   EXERCISES,
   EXT_EXERCISE_KEYS,
@@ -167,16 +168,23 @@ export const assessmentDataCompletedSchema = z.object({
   copm: completedCopmSchema,
 }).strict();
 
+/** 会員番号（接頭辞つき。AGENTS.md §2.2）。全角・小文字で届いても受け付けられるよう、そろえてから確かめる。 */
+export const memberNumberSchema = z.string()
+  .transform(normalizeMemberNumber)
+  .refine(isValidMemberNumber, MEMBER_NUMBER_FORMAT_MESSAGE);
+
 export const childCreateRequestSchema = z.object({
   name: z.string().trim().min(1).max(30),
   honorific: honorificSchema,
   gender: genderSchema.default('unspecified'),
   gradeCode: gradeCodeSchema,
   joinedMonth: monthSchema,
+  memberNumber: memberNumberSchema,
 });
 
 export const childPatchRequestSchema = z.object({
   name: z.string().trim().min(1).max(30).optional(),
+  memberNumber: memberNumberSchema.optional(),
   honorific: honorificSchema.optional(),
   gender: genderSchema.optional(),
   gradeCode: gradeCodeSchema.optional(),
@@ -252,6 +260,7 @@ export const assessmentDetailSchema = z.object({
     id: z.string(),
     name: z.string(),
     honorific: honorificSchema,
+    memberNumber: z.string(),
     archivedAt: z.string().datetime().nullable(),
     extUnlocked: z.boolean(),
   }),

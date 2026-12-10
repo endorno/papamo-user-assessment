@@ -4,7 +4,6 @@ import {
   formatCoachName,
   honorificLabel,
   reportFileTitle,
-  shortChildId,
   type Honorific,
   type ReportAudience,
   type ReportDrive,
@@ -20,8 +19,10 @@ import { driveFileUrl, driveFolderUrl, GoogleDriveError, type DriveConnection } 
 
 /*
  * レポートPDFを Googleドライブ（共有ドライブ）に保存する。
- *   保存先のフォルダ / {コーチ名}（メール） / {子ども名}_{短縮ID} / 育ちマップ_…_第N回.pdf（保護者向け・コーチ用）
+ *   保存先のフォルダ / {コーチ名}（メール） / {会員番号}_{子ども名} / {会員番号}_育ちマップ_…_第N回.pdf（保護者向け・コーチ用）
  * お子さまのフォルダはオーナーのコーチフォルダの下に置き、オーナーが移ったら移動する。
+ * 会員番号を入れる前の名前（{子ども名}_{短縮ID}）のフォルダは名前を変えずに残し、次の保存から新しいフォルダを作った
+ * （マイグレーション 0009 で記録を外した）。そこに残ったPDFは上書きせず、新しいフォルダに作り直す（saveReportPdfs）。
  * コーチには自分のフォルダの閲覧権限だけをアプリが付ける。SV・代行のコーチへの共有は Drive 上で手動で行う。
  */
 
@@ -38,8 +39,9 @@ export function coachFolderName(coach: Pick<CoachRow, 'displayName' | 'email'>) 
   return `${formatCoachName(coach.displayName ?? '')}（${localPart}）`;
 }
 
-export function childFolderName(child: Pick<ChildRow, 'id' | 'name' | 'honorific'>) {
-  return `${child.name}${honorificLabel(child.honorific as Honorific)}_${shortChildId(child.id)}`;
+/** 他の台帳と突き合わせやすいよう会員番号を先頭に置く。会員番号やお名前を直したら、次の保存で名前を合わせる。 */
+export function childFolderName(child: Pick<ChildRow, 'memberNumber' | 'name' | 'honorific'>) {
+  return `${child.memberNumber}_${child.name}${honorificLabel(child.honorific as Honorific)}`;
 }
 
 function sameValue(column: SQLiteColumn, value: string | null): SQL {
@@ -195,7 +197,7 @@ type ReportRow = NonNullable<Awaited<ReturnType<typeof reportRow>>>;
 
 /** 保護者向け・コーチ向けのPDFの名前（拡張子なし）。ダウンロードと同じ名前にする。 */
 function reportFileTitles(row: Pick<ReportRow, 'child' | 'assessment'>): Record<ReportAudience, string> {
-  const child = { childId: row.child.id, childName: row.child.name, honorific: row.child.honorific as Honorific, seqNo: row.assessment.seqNo };
+  const child = { memberNumber: row.child.memberNumber, childName: row.child.name, honorific: row.child.honorific as Honorific, seqNo: row.assessment.seqNo };
   return { parent: reportFileTitle(child, 'parent'), coach: reportFileTitle(child, 'coach') };
 }
 
@@ -253,6 +255,16 @@ async function savedFileIds(env: Env, reportId: string): Promise<Record<ReportAu
 }
 
 /**
+ * 上書きしてよいファイルか。お子さまのフォルダの外にあるもの（会員番号を入れる前のフォルダに残したPDF、Drive 上で
+ * 別の場所へ移されたPDF）と見つからないものは上書きせず、いまのフォルダに作り直す。
+ * フォルダの中でゴミ箱に移されたものは、replacePdf がゴミ箱から戻す。
+ */
+async function replaceableIn(drive: DriveConnection, fileId: string, folderId: string): Promise<boolean> {
+  const file = await drive.client.get(fileId);
+  return file !== null && file.parents.includes(folderId);
+}
+
+/**
  * 保護者向けとコーチ向けのPDFを、お子さまのフォルダに保存する。2回目以降は同じファイルを上書きしてリンクを変えない
  * （Drive の版の履歴に前の版が残る）。保存した版（generatedAt）を記録し、レポートが更新されたら保存し直せるようにする。
  * onUploadStart はフォルダをそろえた後、各ファイルを送り始めるときに呼ぶ（所要時間をフォルダ確認と送信に分けて記録するため）。
@@ -278,7 +290,7 @@ export async function saveReportPdfs(
     const pdf = input.pdfs[audience];
     const existingId = fileIds[audience];
     onUploadStart?.(audience);
-    if (existingId && await drive.client.replacePdf(existingId, name, pdf)) continue;
+    if (existingId && await replaceableIn(drive, existingId, folderId) && await drive.client.replacePdf(existingId, name, pdf)) continue;
 
     const created = await drive.client.createPdf(name, folderId, pdf);
     fileIds[audience] = await adopt(

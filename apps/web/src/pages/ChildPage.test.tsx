@@ -20,6 +20,7 @@ const child = {
   id: 'child-1',
   name: 'ゆい',
   honorific: 'chan' as const,
+  memberNumber: 'CR12345678',
   gender: 'girl' as const,
   gradeCode: 'e1' as const,
   gradeBaseYear: 2025,
@@ -62,6 +63,9 @@ describe('子どもページ', () => {
     fireEvent.click(within(profile).getByRole('button', { name: '編集' }));
     expect(within(profile).getByLabelText('現在の学年')).toHaveValue('e2');
     fireEvent.change(within(profile).getByLabelText('お名前（下の名前）'), { target: { value: 'ゆいな' } });
+    // 会員番号は「CR」の続きだけを直す。
+    expect(within(profile).getByLabelText('会員番号')).toHaveValue('12345678');
+    fireEvent.change(within(profile).getByLabelText('会員番号'), { target: { value: '87654321' } });
     expect(within(profile).getByLabelText('入会月')).toHaveValue('2025');
     fireEvent.change(within(profile).getByLabelText('入会月の月'), { target: { value: '04' } });
     fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
@@ -69,8 +73,19 @@ describe('子どもページ', () => {
     await waitFor(() => {
       const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
       expect(patchCall).toBeDefined();
-      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ name: 'ゆいな', gradeCode: 'e2', joinedMonth: '2025-04' });
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ name: 'ゆいな', memberNumber: 'CR87654321', gradeCode: 'e2', joinedMonth: '2025-04' });
     });
+  });
+
+  it('会員番号を見出しの横と登録情報に出し、仮の番号には直し方を添える。内部のIDは出さない', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: { ...child, id: '01K7A3B4C5D6E7F8G9HJKM7K3Q', memberNumber: 'CR00000000' } })));
+    renderChildPage('settings');
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    expect(profile).toHaveTextContent('会員番号CR00000000');
+    expect(profile).toHaveTextContent('仮の番号です');
+    expect(screen.getByRole('heading', { level: 1 }).parentElement).toHaveTextContent('CR00000000（仮）');
+    expect(document.body).not.toHaveTextContent('7K3Q');
   });
 
   it('取り込んだだけのコーチにも、Googleドライブのフォルダへのリンクを出す', async () => {

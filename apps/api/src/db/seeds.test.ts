@@ -42,6 +42,7 @@ const createFixture = async (): Promise<{ coachId: string }> => {
     gender: 'unspecified',
     gradeCode: 'e1',
     joinedMonth: '2026-04',
+    memberNumber: 'CR12345678',
   });
   const now = new Date().toISOString();
   const first = crypto.randomUUID();

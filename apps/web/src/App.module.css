@@ -302,24 +302,23 @@
   font-weight: 700;
 }
 
+/*
+ * 名前の行は名前と敬称だけにして、姓と名を入れた8文字ほどのひらがなでも1行に収める。
+ * それより長い名前は2行まで折り返し、3行目からは省略する。
+ */
 .childIdentity strong {
-  display: block;
+  display: -webkit-box;
   overflow: hidden;
   font-size: 1.15rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-/* 名前が長くても短縮IDは隠さず、名前の側を省略する。 */
-.childNameRow {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 6px;
-}
-
-/* カード全面のリンクより手前に置き、マウスを重ねたときにIDの全体を出す。 */
-.childCardShortId {
+/* カード全面のリンクより手前に置き、仮の番号のときにマウスを重ねると直し方を出す。 */
+.childCardMemberNumber {
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
@@ -332,12 +331,17 @@
   font-weight: 500;
 }
 
+/* 学年と会員番号。幅が足りなければ会員番号を次の行へ送る。 */
 .childMeta {
-  display: block;
-  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
   color: var(--mute);
   font-size: 0.82rem;
-  text-overflow: ellipsis;
+}
+
+.childMeta > * {
   white-space: nowrap;
 }
 
@@ -543,6 +547,11 @@
   .childCardTop {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  /* 折り返しありの縦並びでは行の幅が中身なりになり、長い名前で会員番号がカードの外へはみ出すため、カードの幅に収める。 */
+  .childIdentity {
+    width: 100%;
   }
 }
 

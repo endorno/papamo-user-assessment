@@ -31,6 +31,7 @@ export const adminChildSchema = z.object({
   id: z.string(),
   name: z.string(),
   honorific: honorificSchema,
+  memberNumber: z.string(),
   gradeCode: gradeCodeSchema,
   grade: childViewSchema.shape.grade,
   joinedMonth: z.string(),
@@ -84,7 +85,7 @@ export type AdminChildRoleFilter = (typeof ADMIN_CHILD_ROLE_FILTERS)[number];
  * 手で書き換えた URL でも一覧が出るよう、不正な値は既定に戻す。
  */
 export const adminChildrenQuerySchema = z.object({
-  /** お名前・短縮ID（#7K3Q）・IDの全体・共有コード（4文字から）・担当コーチの名前とメール。 */
+  /** お名前・会員番号（一部一致）・共有コード（4文字から）・担当コーチの名前とメール。 */
   q: z.string().catch('').transform((value) => value.trim().slice(0, ADMIN_SEARCH_MAX_LENGTH)),
   /** このコーチが担当しているお子さまだけ。 */
   coach: z.string().min(1).optional().catch(undefined),

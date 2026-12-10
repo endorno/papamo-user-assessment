@@ -328,6 +328,7 @@ export async function getAssessment(env: Env, assessmentId: string, coachId: str
       id: child.id,
       name: child.name,
       honorific: child.honorific as Honorific,
+      memberNumber: child.memberNumber,
       archivedAt: child.archivedAt,
       extUnlocked: child.extUnlocked,
     },
@@ -578,7 +579,15 @@ export async function completeAssessment(env: Env, assessmentId: string, coach: 
     ...(unlockExt && !child.extUnlocked ? [childUpdate] : []),
   ]);
   if (affectedRows(results[0]) !== 1) throw concurrentUpdateError();
-  return { report, childId: assessment.childId, assessmentId: assessment.id, hasUnreportedChanges: false, readOnly: false, access: 'member' as const };
+  return {
+    report,
+    childId: assessment.childId,
+    memberNumber: child.memberNumber,
+    assessmentId: assessment.id,
+    hasUnreportedChanges: false,
+    readOnly: false,
+    access: 'member' as const,
+  };
 }
 
 /** レポートを見る人。管理者は担当していないお子さまのレポートも見られる（閲覧だけ。AGENTS.md §2.2）。 */
@@ -603,6 +612,7 @@ export async function getReport(env: Env, assessmentId: string, viewer: ReportVi
     // 旧版の形で保存されたレポートは、読むたびにレポート作成時の入力から作り直して返す。保存し直すのは次にレポートを更新したとき。
     report: stored.success ? stored.data : await regenerateStoredReport(env, assessment, report),
     childId: assessment.childId,
+    memberNumber: child.memberNumber,
     assessmentId: assessment.id,
     hasUnreportedChanges: hasUnreportedChanges(assessment, report.assessmentInput),
     // 担当していない管理者は入力を直せない（直すときは管理画面で自分を担当に追加する）。

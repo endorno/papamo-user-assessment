@@ -169,7 +169,7 @@
   text-wrap: balance;
 }
 
-/* 見出しは名前だけにしておき、同名を見分ける短縮IDはその横に添える。 */
+/* 見出しは名前だけにしておき、同名を見分ける会員番号はその横に添える。 */
 .titleWithId {
   display: flex;
   flex-wrap: wrap;
@@ -177,7 +177,7 @@
   gap: 0 10px;
 }
 
-.headingShortId {
+.headingMemberNumber {
   font-size: 0.9rem;
 }
 
@@ -527,6 +527,15 @@
   color: var(--ink2);
   font-weight: 700;
   text-align: right;
+}
+
+/* 会員番号を入れる前に登録したお子さまの仮の番号に添える案内。 */
+.memberNumberNote {
+  display: block;
+  margin-top: 2px;
+  color: var(--orange-ink);
+  font-size: 0.78rem;
+  font-weight: 500;
 }
 
 .managementActions {

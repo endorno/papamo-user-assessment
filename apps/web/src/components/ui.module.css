@@ -255,7 +255,9 @@
 
 /* --- お子さまのID（同名の見分け用） --- */
 
-.childShortId {
+/* --- 会員番号（名前の横に添える表示と、「CR」を欄の外に固定した入力欄） --- */
+
+.memberNumber {
   color: var(--mute);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
@@ -264,58 +266,46 @@
   white-space: nowrap;
 }
 
-.childFullId {
-  display: inline-flex;
-  flex-wrap: wrap;
+/* 見た目は番号だけにし、読み上げでは「会員番号」と添える。 */
+.memberNumberLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.memberNumberPlaceholder {
+  margin-left: 2px;
+  color: var(--orange-ink);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.memberNumberInput {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: flex-end;
-  gap: 0 10px;
+  gap: 8px;
 }
 
-.childFullId code {
-  color: var(--ink2);
-  font-family: inherit;
-  font-size: 0.86rem;
+.memberNumberInput input {
+  width: 100%;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
   letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
 }
 
-.childFullId code strong {
+.memberNumberPrefix {
   color: var(--ink);
   font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
-.childFullId button {
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card);
-  color: var(--green-ink);
-  font: inherit;
-  font-size: 0.86rem;
-  font-weight: 700;
-  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
-}
-
-.childFullId button:hover {
-  border-color: var(--green);
-  background: var(--green-soft);
-}
-
-.childFullId button:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-
-/* 空のあいだは高さを取らず、結果が出たときだけ次の行に出す。 */
-.childFullIdStatus {
-  flex-basis: 100%;
-  color: var(--ink2);
-  font-size: 0.78rem;
-  font-weight: 500;
+.memberNumberHint {
+  color: var(--mute);
+  font-size: 0.82rem;
 }
 
 /* --- コーチの表示名（「コーチ」は欄の外に固定で添える） --- */

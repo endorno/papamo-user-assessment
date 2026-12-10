@@ -11,7 +11,6 @@ import {
   MAX_ACTIVE_CHILDREN_PER_COACH,
   meResponseSchema,
   reportResponseSchema,
-  shortChildId,
   todayInJst,
 } from '@papamo/shared';
 import { applyD1Migrations } from 'cloudflare:test';
@@ -299,21 +298,26 @@ describe('管理画面の API', () => {
       .toEqual(['ちかい', 'にゅうりょく', 'はじめ', 'よてい']);
   });
 
-  it('お名前・短縮ID・共有コード・担当コーチの名前とメールで探し、コーチの役割でも絞り込める', async () => {
+  it('お名前・会員番号・共有コード・担当コーチの名前とメールで探し、コーチの役割でも絞り込める', async () => {
     const owner = await createTestClient();
     const member = await createTestClient();
     const admin = await createTestClient({ admin: true });
     await onboard(owner, 'けんさく');
     await onboard(member, 'みつける');
     await onboard(admin, '事務局');
-    const target = await createChild(owner, 'さがしもの');
-    const other = await createChild(owner, 'べつのこ');
+    const target = await createChild(owner, 'さがしもの', 'CR11112222');
+    const other = await createChild(owner, 'べつのこ', 'CR33334444');
+    // 兄弟で会員番号が同じことがある。
+    await createChild(owner, 'きょうだい', 'CR11112222');
     await request(member, '/children/import', { method: 'POST', body: JSON.stringify({ code: target.shareCode }) });
     const mine = { coach: owner.coachId };
 
     expect(namesOf(await adminList(admin, { ...mine, q: 'がしも' }))).toEqual(['さがしもの']);
-    expect(namesOf(await adminList(admin, { ...mine, q: `#${shortChildId(target.id).toLowerCase()}` }))).toContain('さがしもの');
-    expect(namesOf(await adminList(admin, { ...mine, q: target.id }))).toEqual(['さがしもの']);
+    // 会員番号は一部一致で、大文字・小文字と全角・半角を問わない。同じ番号の兄弟はどちらも出す。
+    expect(namesOf(await adminList(admin, { ...mine, q: 'cr1111', sort: 'name' }))).toEqual(['きょうだい', 'さがしもの']);
+    expect(namesOf(await adminList(admin, { ...mine, q: '３４４' }))).toEqual(['べつのこ']);
+    // 内部のIDでは探さない。
+    expect((await adminList(admin, { ...mine, q: target.id })).total).toBe(0);
     // 共有コードは「-」と大文字・小文字を問わず、4文字から探す。
     expect(namesOf(await adminList(admin, { ...mine, q: target.shareCode.slice(0, 6).toLowerCase() }))).toEqual(['さがしもの']);
     expect(namesOf(await adminList(admin, { ...mine, q: target.ownerShareCode!.replace('-', '') }))).toEqual(['さがしもの']);
@@ -326,7 +330,7 @@ describe('管理画面の API', () => {
 
     expect(namesOf(await adminList(admin, { coach: member.coachId }))).toEqual(['さがしもの']);
     expect(namesOf(await adminList(admin, { coach: member.coachId, role: 'owner' }))).toEqual([]);
-    expect(namesOf(await adminList(admin, { coach: owner.coachId, role: 'owner', sort: 'name' }))).toEqual(['さがしもの', 'べつのこ']);
+    expect(namesOf(await adminList(admin, { coach: owner.coachId, role: 'owner', sort: 'name' }))).toEqual(['きょうだい', 'さがしもの', 'べつのこ']);
   });
 
   it(`一覧を${ADMIN_CHILDREN_PAGE_SIZE}名ずつのページに分け、範囲外のページは最後のページに寄せる`, async () => {

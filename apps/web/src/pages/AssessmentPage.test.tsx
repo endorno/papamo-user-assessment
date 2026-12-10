@@ -54,6 +54,7 @@ const assessment = {
     id: 'child-1',
     name: 'ゆい',
     honorific: 'chan' as const,
+    memberNumber: 'CR12345678',
     archivedAt: null,
     extUnlocked: false,
   },

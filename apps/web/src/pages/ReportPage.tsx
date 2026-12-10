@@ -174,6 +174,7 @@ export function ReportPage() {
   const { session } = useAuth();
   const [report, setReport] = useState<ParsedReport | null>(null);
   const [childId, setChildId] = useState<string | null>(null);
+  const [memberNumber, setMemberNumber] = useState<string | null>(null);
   const [hasUnreportedChanges, setHasUnreportedChanges] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   // 担当していない管理者は閲覧だけ（入力の修正・Googleドライブへの保存はしない）。
@@ -196,6 +197,7 @@ export function ReportPage() {
         if (!parsed.success) throw new Error('レポートを読み込めませんでした。');
         setReport(parsed.data.report);
         setChildId(parsed.data.childId);
+        setMemberNumber(parsed.data.memberNumber);
         setHasUnreportedChanges(parsed.data.hasUnreportedChanges);
         setReadOnly(parsed.data.readOnly);
         const asAdmin = parsed.data.access === 'admin';
@@ -214,9 +216,9 @@ export function ReportPage() {
   }, [report, hash]);
 
   const fileTitle = useCallback((audience: ReportAudience) => {
-    if (!report || !childId) return '';
-    return reportFileTitle({ childId, childName: report.header.childName, honorific: report.header.honorific, seqNo: report.header.seqNo }, audience);
-  }, [report, childId]);
+    if (!report || !memberNumber) return '';
+    return reportFileTitle({ memberNumber, childName: report.header.childName, honorific: report.header.honorific, seqNo: report.header.seqNo }, audience);
+  }, [report, memberNumber]);
 
   /**
    * 保護者向けとコーチ向けのPDFをGoogleドライブに保存する。SV や代行のコーチが Drive から見られるようにするため。

@@ -2,10 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MASTER_VERSION, reportContentSchema, RuleBasedReportGenerator } from '@papamo/shared';
-import { ChildFullId, ChildShortId } from './ChildId';
 import { ChildStatusBadge } from './ChildStatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CopyCode } from './CopyCode';
+import { ChildMemberNumber, MemberNumberInput } from './MemberNumber';
 import { RadarChart } from './RadarChart';
 
 afterEach(() => {
@@ -34,19 +34,24 @@ describe('共通UI', () => {
     expect(writeText).toHaveBeenCalledWith('ABCD-EFGH');
   });
 
-  it('同名を見分けるIDは末尾4文字だけ出し、全体はマウスを重ねると見られる', () => {
-    render(<ChildShortId id="01K7A3B4C5D6E7F8G9HJKM7K3Q" />);
-    expect(screen.getByText('#7K3Q')).toHaveAttribute('title', 'ID：01K7A3B4C5D6E7F8G9HJKM7K3Q');
+  it('会員番号は名前の横に出し、読み上げでは「会員番号」と添える。仮の番号には印を付ける', () => {
+    const { container } = render(<ChildMemberNumber memberNumber="CR12345678" />);
+    expect(container).toHaveTextContent('会員番号 CR12345678');
+    cleanup();
+    render(<ChildMemberNumber memberNumber="CR00000000" />);
+    expect(screen.getByText('（仮）')).toBeInTheDocument();
+    expect(screen.getByText('CR00000000', { exact: false })).toHaveAttribute('title', expect.stringContaining('仮の会員番号'));
   });
 
-  it('IDの全体は末尾4文字を強調し、コピーできる', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    render(<ChildFullId id="01K7A3B4C5D6E7F8G9HJKM7K3Q" />);
-    expect(screen.getByText('7K3Q').tagName).toBe('STRONG');
-    fireEvent.click(screen.getByRole('button', { name: 'IDをコピー' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('コピーしました'));
-    expect(writeText).toHaveBeenCalledWith('01K7A3B4C5D6E7F8G9HJKM7K3Q');
+  it('会員番号の入力欄は「CR」を欄の外に固定し、欄を離れたときに全角・小文字と貼り付けた「CR」をそろえる', () => {
+    const onChange = vi.fn();
+    render(<><label htmlFor="member-number">会員番号</label><MemberNumberInput id="member-number" value="" onChange={onChange} /></>);
+    const input = screen.getByLabelText('会員番号');
+    expect(input).toBeRequired();
+    fireEvent.change(input, { target: { value: 'ｃｒ１２３ab' } });
+    expect(onChange).toHaveBeenLastCalledWith('ｃｒ１２３ab');
+    fireEvent.blur(input, { target: { value: 'ｃｒ１２３ab' } });
+    expect(onChange).toHaveBeenLastCalledWith('123AB');
   });
 
   it('破壊操作の確認はモーダルダイアログで行う', () => {

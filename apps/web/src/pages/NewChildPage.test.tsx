@@ -18,6 +18,7 @@ const created = {
   id: 'child-1',
   name: 'ゆい',
   honorific: 'chan' as const,
+  memberNumber: 'CR12345678',
   gender: 'girl' as const,
   gradeCode: 'e1' as const,
   gradeBaseYear: 2026,
@@ -70,6 +71,7 @@ describe('お子さま登録', () => {
     renderNewChildPage();
 
     fireEvent.change(screen.getByLabelText('お名前（下の名前）'), { target: { value: 'ゆい' } });
+    fireEvent.change(screen.getByLabelText('会員番号'), { target: { value: '12345678' } });
     fireEvent.change(screen.getByLabelText('現在の学年'), { target: { value: 'e1' } });
     fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
 
@@ -84,6 +86,7 @@ describe('お子さま登録', () => {
         gender: 'unspecified',
         gradeCode: 'e1',
         joinedMonth: expect.stringMatching(/^\d{4}-\d{2}$/),
+        memberNumber: 'CR12345678',
       });
     });
   });
@@ -93,6 +96,7 @@ describe('お子さま登録', () => {
     renderNewChildPage();
 
     fireEvent.change(screen.getByLabelText('お名前（下の名前）'), { target: { value: 'ゆい' } });
+    fireEvent.change(screen.getByLabelText('会員番号'), { target: { value: '12345678' } });
     fireEvent.change(screen.getByLabelText('敬称'), { target: { value: 'kun' } });
     fireEvent.change(screen.getByLabelText('性別'), { target: { value: 'girl' } });
     fireEvent.change(screen.getByLabelText('現在の学年'), { target: { value: 'e1' } });
@@ -101,5 +105,29 @@ describe('お子さま登録', () => {
     await screen.findByText('子ども一覧です');
     const createCall = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/api/children'));
     expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ honorific: 'kun', gender: 'girl' });
+  });
+
+  it('会員番号は必須で、英数字以外は登録前に止める。「CR」ごと貼り付けても二重にしない', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ child: created }, 201)));
+    renderNewChildPage();
+
+    const memberNumber = screen.getByLabelText('会員番号');
+    expect(memberNumber).toBeRequired();
+    fireEvent.change(screen.getByLabelText('お名前（下の名前）'), { target: { value: 'ゆい' } });
+    fireEvent.change(screen.getByLabelText('現在の学年'), { target: { value: 'e1' } });
+    fireEvent.change(memberNumber, { target: { value: '1234-5678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('「CR」に続けて英数字');
+    expect(memberNumber).toHaveAttribute('aria-invalid', 'true');
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.change(memberNumber, { target: { value: 'ＣＲ１２３４５６７８' } });
+    fireEvent.blur(memberNumber);
+    expect(memberNumber).toHaveValue('12345678');
+    fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
+    await screen.findByText('子ども一覧です');
+    const createCall = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/api/children'));
+    expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ memberNumber: 'CR12345678' });
   });
 });

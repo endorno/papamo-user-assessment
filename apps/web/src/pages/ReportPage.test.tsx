@@ -75,7 +75,7 @@ describe('レポート', () => {
   it('次の3か月の目標を先に並べて明示し、選ばなかった目標の採点も残す', async () => {
     const next = { ...firstReport.copm[0]!, continueNext: true };
     const ended = { ...firstReport.copm[1]!, continueNext: false, importance: 10, areas: [] };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...firstReport, copm: [ended, next] }, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...firstReport, copm: [ended, next] }, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
     const sheet = await screen.findByRole('region', { name: 'レポート2ページ目' });
     const rows = within(within(sheet).getAllByRole('table')[0]!).getAllByRole('row').slice(2);
@@ -87,7 +87,7 @@ describe('レポート', () => {
     expect(sheet).not.toHaveTextContent('今回の振り返り');
   });
   it('初回レポートは保護者向けの2枚で、1枚目にスコアと種目ごとの力を出す', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const firstSheet = await screen.findByRole('region', { name: 'レポート1ページ目' });
@@ -132,7 +132,7 @@ describe('レポート', () => {
   });
 
   it('2枚目は最重要の領域・2系統のピラミッド・目標・困りごとの背景・振り返りの予定の順に並べる', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const sheet = await screen.findByRole('region', { name: 'レポート2ページ目' });
@@ -205,7 +205,7 @@ describe('レポート', () => {
   });
 
   it('比較レポートも同じ2枚構成で、前回との差を添える', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const firstSheet = await screen.findByRole('region', { name: 'レポート1ページ目' });
@@ -222,7 +222,7 @@ describe('レポート', () => {
 
   it('目標の遂行度・満足度が前回から上がったときだけ、点数の横に▲で差を添える', async () => {
     const goal = { ...report.copm[0]!, satisfaction: 2, satisfactionDelta: -1 };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...report, copm: [goal] }, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...report, copm: [goal] }, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const secondSheet = await screen.findByRole('region', { name: 'レポート2ページ目' });
@@ -234,7 +234,7 @@ describe('レポート', () => {
   });
 
   it('先頭にコーチ用の紙面（方針とメニューの方向性・観察された様子）を置き、切れ目のあとに本体の紙面を続ける', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const menuSheet = await screen.findByRole('region', { name: 'コーチ向け 方針とメニューの方向性' });
@@ -276,7 +276,7 @@ describe('レポート', () => {
   });
 
   it('PDFでページを分けられるよう、紙面に切れ目の印を付ける（領域が多くても紙面は1枚で、通し番号で並べる）', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     // 初回のはるとくんは、目標ブロック3つと課題ブロック8つ（両方に当たる姿勢を1つと数えて10）。
@@ -309,7 +309,7 @@ describe('レポート', () => {
     const memo = '学校では\n\n\n座っていられる\n' + Array.from({ length: 12 }, (_, index) => `行${index + 1}`).join('\n');
     const goal = { ...firstReport.copm[0]!, memo };
     const exerciseNotes = [{ key: 'post' as const, lv: 5, observations: [], conditions: [], note: '踏み切りで右に流れる。\n\n声かけで立て直せた。' }];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...firstReport, copm: [goal], coach: { ...firstReport.coach, exerciseNotes } }, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: { ...firstReport, copm: [goal], coach: { ...firstReport.coach, exerciseNotes } }, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const secondSheet = await screen.findByRole('region', { name: 'レポート2ページ目' });
@@ -320,7 +320,7 @@ describe('レポート', () => {
   });
 
   it('観察された様子は、記録のある種目だけ見えた動作と自由記入を出す', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const observationSheet = await screen.findByRole('region', { name: 'コーチ向け 観察された様子・つまずき方' });
@@ -337,7 +337,7 @@ describe('レポート', () => {
     onTestFinished(() => {
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderWithProviders(<ReportPage />, { route: '/reports/assessment-1#coach-menu', path: '/reports/:id' });
 
     const coachSheet = await screen.findByRole('region', { name: 'コーチ向け 方針とメニューの方向性' });
@@ -346,7 +346,7 @@ describe('レポート', () => {
   });
 
   it('レポート作成後に入力が変更されていれば、印刷しない案内で知らせる', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: true, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: true, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const notice = await screen.findByText('このレポートを作ったあとに、入力が変更されています');
@@ -356,7 +356,7 @@ describe('レポート', () => {
   });
 
   it('出力後に間違いに気づいても、レポート画面から入力画面へ戻れる', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     const editLink = await screen.findByRole('link', { name: '入力を修正する' });
@@ -366,7 +366,7 @@ describe('レポート', () => {
   });
 
   it('次の回があって直せない回では、入力画面へのボタンを出さない', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: true, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: true, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     expect(await screen.findByRole('region', { name: 'レポート1ページ目' })).toBeInTheDocument();
@@ -375,7 +375,7 @@ describe('レポート', () => {
 
   it('担当していない管理者には閲覧だけを許し、Googleドライブへの保存を始めない', async () => {
     const savedDrive = { folderUrl: null, parentFileUrl: null, coachFileUrl: null, savedAt: null, upToDate: false };
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: true, readOnly: true, drive: savedDrive, access: 'admin' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: true, readOnly: true, drive: savedDrive, access: 'admin' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     renderReportPage();
 
@@ -390,7 +390,7 @@ describe('レポート', () => {
   });
 
   it('操作バーには子どもページへの導線だけを置き、一覧へはヘッダーから戻る', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: firstReport, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
 
     expect(await screen.findByRole('link', { name: 'はるとくんのページへ' })).toHaveAttribute('href', '/children/child-1');
@@ -415,11 +415,11 @@ describe('レポート', () => {
     expect(html).not.toContain('観察された様子・つまずき方');
     expect(html).not.toContain('ここからは本体');
     expect(html).not.toContain('アルゴリズム調整中');
-    // 同じお名前のお子さまと同じフォルダに保存しても上書きしないよう、IDの末尾4文字を入れる。
-    expect(html).toContain('<title>育ちマップ_はるとくん_7K3Q_第2回</title>');
+    // 他の台帳と突き合わせやすいよう、会員番号を先頭に置く。
+    expect(html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回</title>');
     expect(html).not.toContain('保護者向けPDF');
     expect(createObjectURL).toHaveBeenCalledOnce();
-    expect(savedFileNames).toEqual(['育ちマップ_はるとくん_7K3Q_第2回.pdf']);
+    expect(savedFileNames).toEqual(['CR12345678_育ちマップ_はるとくん_第2回.pdf']);
     expect(screen.getByRole('button', { name: '保護者向けPDF' })).toBeEnabled();
     // 画面ではコーチ向けの紙面を出したままにする。
     expect(screen.getByRole('region', { name: 'コーチ向け 方針とメニューの方向性' })).toBeInTheDocument();
@@ -435,7 +435,7 @@ describe('レポート', () => {
     const body = driveRequests[0]!;
     expect(body.generatedAt).toBe(report.generatedAt);
     // 紙面はコーチ向け（先頭のコーチ用の紙面と本体）を1回だけ送る。保護者向けはサーバーがコーチ用の紙面を除いて書き出す。
-    expect(body.html).toContain('<title>育ちマップ_はるとくん_7K3Q_第2回_コーチ用</title>');
+    expect(body.html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回_コーチ用</title>');
     expect(body.html).toContain('方針とメニューの方向性');
     expect(body.html).toContain('はるとくんのスコア');
     expect(body.html).toContain('data-coach-only');
@@ -618,8 +618,8 @@ describe('レポート', () => {
     // 画面だけの切れ目は入れず、見出しバーの小ラベルでコーチ用と分かるようにする。
     expect(html).not.toContain('ここからは本体');
     expect(html).toContain('コーチ用・保護者には渡さない');
-    expect(html).toContain('<title>育ちマップ_はるとくん_7K3Q_第2回_コーチ用</title>');
-    expect(savedFileNames).toEqual(['育ちマップ_はるとくん_7K3Q_第2回_コーチ用.pdf']);
+    expect(html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回_コーチ用</title>');
+    expect(savedFileNames).toEqual(['CR12345678_育ちマップ_はるとくん_第2回_コーチ用.pdf']);
     expect(screen.getByRole('button', { name: 'コーチ向けPDF' })).toBeEnabled();
   });
 
@@ -628,7 +628,7 @@ describe('レポート', () => {
       if (String(input).endsWith('/report/pdf')) {
         return new Response(JSON.stringify({ error: { code: 'internal', message: 'PDFを作成できませんでした。少し待ってからもう一度お試しください。' } }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
-      return new Response(JSON.stringify({ report, childId: 'child-1', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ report, childId: 'child-1', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }));
     renderReportPage();
 
@@ -700,7 +700,7 @@ function stubDrive({ upToDate, replies = [] }: { upToDate: boolean; replies?: Dr
       if ('lines' in reply) return ndjsonResponse(reply.lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
       return new Response(JSON.stringify({ error: { code: reply.code, message: reply.message } }), { status: reply.status, headers: { 'Content-Type': 'application/json' } });
     }
-    return new Response(JSON.stringify({ report, childId: '01K7A3B4C5D6E7F8G9HJKM7K3Q', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: initial, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ report, childId: '01K7A3B4C5D6E7F8G9HJKM7K3Q', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: initial, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
   vi.stubGlobal('fetch', fetchMock);
   return { fetchMock, driveRequests };
@@ -716,7 +716,7 @@ function stubPdfDownload() {
     if (String(input).endsWith('/report/pdf')) {
       return new Response('%PDF-1.7', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }
-    return new Response(JSON.stringify({ report, childId: '01K7A3B4C5D6E7F8G9HJKM7K3Q', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ report, childId: '01K7A3B4C5D6E7F8G9HJKM7K3Q', memberNumber: 'CR12345678', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
   vi.stubGlobal('fetch', fetchMock);
   // jsdom には Blob の URL 化がないため、差し替えた URL で受ける。

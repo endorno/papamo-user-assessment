@@ -7,7 +7,7 @@ import {
   childrenResponseSchema,
   EXERCISES,
   isValidShareCode,
-  matchesChildId,
+  matchesMemberNumber,
   sampleChildCreateResponseSchema,
   sampleDataStatusResponseSchema,
   todayInJst,
@@ -20,9 +20,9 @@ import { apiRequest } from '../api/client';
 import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
-import { ChildShortId } from '../components/ChildId';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ChildMemberNumber } from '../components/MemberNumber';
 import { useToast } from '../components/Toast';
 import { formatJapaneseDate, honorificLabel } from '../utils/display';
 import styles from '../App.module.css';
@@ -102,15 +102,15 @@ function ChildCard({ child, highlighted }: { child: ChildView; highlighted: bool
         <div className={styles.childIdentity}>
           <span className={styles.face} aria-hidden="true">{child.name.charAt(0)}</span>
           <span>
-            <span className={styles.childNameRow}>
-              <strong>
-                <Link className={styles.childCardLink} to={`/children/${child.id}`}>
-                  {child.name}<small>{honorificLabel(child.honorific)}</small>
-                </Link>
-              </strong>
-              <ChildShortId id={child.id} className={styles.childCardShortId} />
+            <strong>
+              <Link className={styles.childCardLink} to={`/children/${child.id}`}>
+                {child.name}<small>{honorificLabel(child.honorific)}</small>
+              </Link>
+            </strong>
+            <span className={styles.childMeta}>
+              <span>{child.grade.name}（{child.grade.ageHint}）</span>
+              <ChildMemberNumber memberNumber={child.memberNumber} className={styles.childCardMemberNumber} />
             </span>
-            <span className={styles.childMeta}>{child.grade.name}（{child.grade.ageHint}）</span>
           </span>
         </div>
         <ChildStatusBadge state={child.state} />
@@ -370,7 +370,8 @@ export function HomePage() {
 
   const keyword = filter.trim();
   const matches = useCallback(
-    (child: ChildView) => !keyword || child.name.includes(keyword) || matchesChildId(child.id, keyword),
+    // 会員番号は一部一致。兄弟で同じ番号なら全員が残る。
+    (child: ChildView) => !keyword || child.name.includes(keyword) || matchesMemberNumber(child.memberNumber, keyword),
     [keyword],
   );
   const visibleChildren = useMemo(() => children.filter(matches), [children, matches]);
@@ -438,13 +439,13 @@ export function HomePage() {
 
         {showFilter ? (
           <div className={styles.filterRow}>
-            <label htmlFor="child-filter" className={styles.eyebrow}>お名前・IDでしぼり込む</label>
+            <label htmlFor="child-filter" className={styles.eyebrow}>お名前・会員番号でしぼり込む</label>
             <input
               id="child-filter"
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="例：そうた、#7K3Q"
+              placeholder="例：そうた、12345678"
               autoComplete="off"
             />
             <span aria-live="polite">{keyword ? `${visibleChildren.length}名を表示中` : `${children.length}名`}</span>
@@ -491,8 +492,8 @@ export function HomePage() {
                 {visibleArchived.map((child) => (
                   <div className={styles.archivedCard} key={child.id}>
                     <Link to={`/children/${child.id}`}>
-                      <strong>{child.name}{honorificLabel(child.honorific)} <ChildShortId id={child.id} /></strong>
-                      <span>{child.grade.name}・アーカイブ中</span>
+                      <strong>{child.name}{honorificLabel(child.honorific)}</strong>
+                      <span>{child.grade.name}・アーカイブ中・<ChildMemberNumber memberNumber={child.memberNumber} /></span>
                     </Link>
                     {child.role === 'owner' ? <button type="button" onClick={() => void restoreArchived(child)}>復元</button> : <span>オーナーのみ復元できます</span>}
                   </div>

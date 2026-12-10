@@ -12,11 +12,11 @@ import { ApiClientError, apiRequest } from '../api/client';
 import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
-import { ChildFullId, ChildShortId } from '../components/ChildId';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { CoachCombobox } from '../components/CoachCombobox';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CopyCode } from '../components/CopyCode';
+import { ChildMemberNumber } from '../components/MemberNumber';
 import { useToast } from '../components/Toast';
 import {
   childrenListPath,
@@ -219,7 +219,7 @@ export function AdminChildPage() {
                 <p className={adminStyles.adminEyebrow}>管理者・{myLink ? '担当しています' : '閲覧のみ'}</p>
                 <div className={styles.titleWithId}>
                   <h1>{childName}</h1>
-                  <ChildShortId id={child.id} className={styles.headingShortId} />
+                  <ChildMemberNumber memberNumber={child.memberNumber} className={styles.headingMemberNumber} />
                 </div>
                 <p>{child.grade.name}（{child.grade.ageHint}）・入会 {formatJapaneseMonth(child.joinedMonth)}</p>
                 <ChildStatusBadge state={child.state} />
@@ -356,6 +356,7 @@ export function AdminChildPage() {
               <section className={styles.panel} aria-labelledby="profile-title">
                 <div className={styles.sectionHeader}><div><h2 id="profile-title">登録情報</h2></div></div>
                 <dl className={styles.profileSummary}>
+                  <div><dt>会員番号</dt><dd>{child.memberNumber}</dd></div>
                   <div><dt>性別</dt><dd>{genderLabel(child.gender)}</dd></div>
                   <div><dt>現在の学年</dt><dd>{child.grade.name}（{child.grade.ageHint}）</dd></div>
                   <div><dt>入会月</dt><dd>{formatJapaneseMonth(child.joinedMonth)}</dd></div>
@@ -363,7 +364,6 @@ export function AdminChildPage() {
                   <div><dt>登録日</dt><dd>{formatJapaneseDate(child.createdAt.slice(0, 10))}</dd></div>
                   <div><dt>登録したコーチ</dt><dd>{coachLabel(coachById.get(child.createdBy))}</dd></div>
                   {child.archivedAt ? <div><dt>アーカイブ</dt><dd>{formatJapaneseDate(child.archivedAt.slice(0, 10))}</dd></div> : null}
-                  <div><dt>ID</dt><dd><ChildFullId id={child.id} /></dd></div>
                 </dl>
               </section>
 

@@ -41,9 +41,9 @@ import { apiRequest, ApiClientError } from '../api/client';
 import { GuardedLink, useUnsavedChanges } from '../app/UnsavedChangesContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
-import { ChildShortId } from '../components/ChildId';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GoalCandidateDialog } from '../components/GoalCandidateDialog';
+import { ChildMemberNumber } from '../components/MemberNumber';
 import { SurveyImportDialog } from '../components/SurveyImportDialog';
 import { useToast } from '../components/Toast';
 import { formatJapaneseDate, honorificLabel } from '../utils/display';
@@ -652,7 +652,7 @@ export function AssessmentPage() {
                 <p className={styles.eyebrow}>第{assessment.seqNo}回・{assessment.status === 'done' ? '完了済み' : '入力中'}</p>
                 <div className={styles.titleWithId}>
                   <h1>{assessment.child.name}{honorificLabel(assessment.child.honorific)}のアセスメント</h1>
-                  <ChildShortId id={assessment.child.id} className={styles.headingShortId} />
+                  <ChildMemberNumber memberNumber={assessment.child.memberNumber} className={styles.headingMemberNumber} />
                 </div>
                 <p className={saveError ? styles.error : styles.saveStatus} role="status">
                   <span aria-hidden="true">{saveError ? '!' : saving ? '●' : '✓'}</span>

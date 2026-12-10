@@ -47,6 +47,7 @@ const grade = { code: 'e1', name: '小学1年生', ageHint: '6〜7歳', ageGroup
 function adminChild(overrides: Partial<AdminChild> & Pick<AdminChild, 'id' | 'name'>): AdminChild {
   return {
     honorific: 'kun',
+    memberNumber: 'CR12345678',
     gradeCode: 'e1',
     grade,
     joinedMonth: '2026-04',

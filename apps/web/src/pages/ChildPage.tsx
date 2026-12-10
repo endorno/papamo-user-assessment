@@ -6,7 +6,13 @@ import {
   GRADES,
   childDetailSchema,
   daysBetween,
+  isValidMemberNumberBody,
+  MEMBER_NUMBER_FORMAT_MESSAGE,
+  MEMBER_NUMBER_PLACEHOLDER,
+  memberNumberBody,
+  memberNumberFromBody,
   monthOrdinalSince,
+  normalizeMemberNumberBody,
   nextDueDate,
   todayInJst,
   type ChildDetail,
@@ -18,12 +24,12 @@ import { apiRequest, ApiClientError } from '../api/client';
 import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
-import { ChildFullId, ChildShortId } from '../components/ChildId';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { ChildTabs, isChildTabKey, tabPanelProps, type ChildTabKey } from '../components/ChildTabs';
 import { COACH_MENU_ANCHOR } from '../components/CoachMenu';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CopyCode } from '../components/CopyCode';
+import { ChildMemberNumber, MemberNumberInput } from '../components/MemberNumber';
 import { MonthSelect } from '../components/MonthSelect';
 import { RadarChart } from '../components/RadarChart';
 import { useToast } from '../components/Toast';
@@ -35,6 +41,8 @@ type ConfirmAction = 'start' | 'resolvePending' | 'archive' | 'remove' | 'delete
 
 interface ChildFormState {
   name: string;
+  /** 会員番号の接頭辞（CR）の続き。入力中のそのままの値。 */
+  memberNumberBody: string;
   honorific: Honorific;
   gender: Gender;
   gradeCode: GradeCode;
@@ -45,6 +53,7 @@ function formFromChild(child: ChildDetail): ChildFormState {
   const currentGrade = GRADES.find(({ code }) => code === child.grade.code)?.code;
   return {
     name: child.name,
+    memberNumberBody: memberNumberBody(child.memberNumber),
     honorific: child.honorific,
     gender: child.gender,
     gradeCode: currentGrade ?? child.gradeCode,
@@ -186,11 +195,16 @@ export function ChildPage() {
       setActionError('お名前を入力してください。');
       return;
     }
+    if (!isValidMemberNumberBody(normalizeMemberNumberBody(childForm.memberNumberBody))) {
+      setActionError(MEMBER_NUMBER_FORMAT_MESSAGE);
+      return;
+    }
     await runAction(async () => {
       await apiRequest(`/children/${id}`, session, {
         method: 'PATCH',
         body: JSON.stringify({
           name: childForm.name.trim(),
+          memberNumber: memberNumberFromBody(childForm.memberNumberBody),
           honorific: childForm.honorific,
           gender: childForm.gender,
           joinedMonth: childForm.joinedMonth,
@@ -330,7 +344,7 @@ export function ChildPage() {
                 <p className={styles.eyebrow}>{readOnly ? 'アーカイブ中・閲覧のみ' : '担当のお子さま'}</p>
                 <div className={styles.titleWithId}>
                   <h1>{childName}</h1>
-                  <ChildShortId id={child.id} className={styles.headingShortId} />
+                  <ChildMemberNumber memberNumber={child.memberNumber} className={styles.headingMemberNumber} />
                 </div>
                 <p>{child.grade.name}（{child.grade.ageHint}）・入会 {formatJapaneseMonth(child.joinedMonth)}（{monthsSinceJoined}か月目）</p>
                 <ChildStatusBadge state={child.state} />
@@ -485,7 +499,7 @@ export function ChildPage() {
               <div>
                 <section className={styles.panel} aria-labelledby="profile-title">
                   <div className={styles.sectionHeader}>
-                    <div><h2 id="profile-title">登録情報</h2><p className={styles.muted}>お名前・性別・学年・入会月の修正</p></div>
+                    <div><h2 id="profile-title">登録情報</h2><p className={styles.muted}>お名前・会員番号・性別・学年・入会月の修正</p></div>
                     {!readOnly && !editingProfile ? <button className={styles.compactButton} type="button" onClick={() => setEditingProfile(true)}>編集</button> : null}
                   </div>
                   {editingProfile && childForm ? (
@@ -501,6 +515,10 @@ export function ChildPage() {
                             <option value="kun">くん</option><option value="chan">ちゃん</option><option value="san">さん</option>
                           </select>
                         </div>
+                      </div>
+                      <div className={styles.formField}>
+                        <label htmlFor="profile-child-member-number">会員番号</label>
+                        <MemberNumberInput id="profile-child-member-number" value={childForm.memberNumberBody} onChange={(value) => setChildForm((current) => current ? { ...current, memberNumberBody: value } : current)} />
                       </div>
                       <div className={styles.formField}>
                         <label htmlFor="profile-child-gender">性別</label>
@@ -528,10 +546,18 @@ export function ChildPage() {
                   ) : (
                     <dl className={styles.profileSummary}>
                       <div><dt>お名前</dt><dd>{childName}</dd></div>
+                      <div>
+                        <dt>会員番号</dt>
+                        <dd>
+                          {child.memberNumber}
+                          {child.memberNumber === MEMBER_NUMBER_PLACEHOLDER && !readOnly
+                            ? <small className={styles.memberNumberNote}>仮の番号です。「編集」から予約システムの会員番号に直してください。</small>
+                            : null}
+                        </dd>
+                      </div>
                       <div><dt>性別</dt><dd>{genderLabel(child.gender)}</dd></div>
                       <div><dt>現在の学年</dt><dd>{child.grade.name}（{child.grade.ageHint}）</dd></div>
                       <div><dt>入会月</dt><dd>{formatJapaneseMonth(child.joinedMonth)}</dd></div>
-                      <div><dt>ID</dt><dd><ChildFullId id={child.id} /></dd></div>
                     </dl>
                   )}
                 </section>
