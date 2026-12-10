@@ -3,32 +3,38 @@ import { z } from 'zod';
 import { exerciseKeySchema, genderSchema, gradeCodeSchema, honorificSchema, storedLevelSchema } from './assessment';
 import { reportContentSchema } from './report';
 
-export const childListStateSchema = z.discriminatedUnion('key', [
-  z.object({
-    key: z.literal('draft'),
-    label: z.string(),
-    filled: z.number().int().nonnegative(),
-    total: z.number().int().positive(),
-    order: z.literal(0),
-  }),
-  z.object({
-    key: z.literal('due'),
-    label: z.string(),
-    daysLeft: z.number().int(),
-    order: z.literal(0.5),
-  }),
-  z.object({
-    key: z.literal('first'),
-    label: z.string(),
-    order: z.literal(1),
-  }),
-  z.object({
-    key: z.literal('ok'),
-    label: z.string(),
-    dueDate: z.string(),
-    order: z.literal(2),
-  }),
-]);
+const draftStateSchema = z.object({
+  key: z.literal('draft'),
+  label: z.string(),
+  filled: z.number().int().nonnegative(),
+  total: z.number().int().positive(),
+  order: z.literal(0),
+});
+
+const dueStateSchema = z.object({
+  key: z.literal('due'),
+  label: z.string(),
+  daysLeft: z.number().int(),
+  order: z.literal(0.5),
+});
+
+const firstStateSchema = z.object({
+  key: z.literal('first'),
+  label: z.string(),
+  order: z.literal(1),
+});
+
+const okStateSchema = z.object({
+  key: z.literal('ok'),
+  label: z.string(),
+  dueDate: z.string(),
+  order: z.literal(2),
+});
+
+export const childListStateSchema = z.discriminatedUnion('key', [draftStateSchema, dueStateSchema, firstStateSchema, okStateSchema]);
+
+/** 入力中かどうかを問わない、予定に対する状態（管理画面の一覧。scheduleStateOf）。 */
+export const childScheduleStateSchema = z.discriminatedUnion('key', [dueStateSchema, firstStateSchema, okStateSchema]);
 
 export const latestAssessmentViewSchema = z.object({
   id: z.string(),

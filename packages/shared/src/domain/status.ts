@@ -17,11 +17,20 @@ export interface ChildStatusInput {
   assessments: AssessmentProgress[];
 }
 
+/** 予定に対する状態は完了回の実施日だけで決まるので、入力の中身は要らない。 */
+export interface ChildScheduleInput {
+  archivedAt: string | null;
+  assessments: Pick<AssessmentProgress, 'status' | 'assessedOn'>[];
+}
+
 export type ChildListState =
   | { key: 'draft'; label: string; filled: number; total: number; order: 0 }
   | { key: 'first'; label: string; order: 1 }
   | { key: 'due'; label: string; daysLeft: number; order: 0.5 }
   | { key: 'ok'; label: string; dueDate: string; order: 2 };
+
+/** 入力中かどうかを問わない、予定に対する状態。 */
+export type ChildScheduleState = Exclude<ChildListState, { key: 'draft' }>;
 
 export function assessmentProgress(input: AssessmentProgress): { filled: number; total: number } {
   const keys = activeExerciseKeys(input.unlockExt);
@@ -30,6 +39,7 @@ export function assessmentProgress(input: AssessmentProgress): { filled: number;
   return { filled: levels + trouble, total: keys.length + 1 };
 }
 
+/** 担当一覧の状態。入力中の回があれば、予定に対する状態より先に「入力中」を出す（そのコーチが続きを入れるため）。 */
 export function stateOf(
   child: ChildStatusInput,
   today = todayInJst(),
@@ -47,6 +57,21 @@ export function stateOf(
       ...progress,
       order: 0,
     };
+  }
+
+  return scheduleStateOf(child, today);
+}
+
+/**
+ * 完了した回だけで決まる、予定に対する状態（初回未実施／次回が近い・過ぎている／予定どおり）。
+ * 管理画面の一覧はこちらを使う。入力中の回は完了するまで数えないので、未完了の子どもを状態ごとにまとめて見られる。
+ */
+export function scheduleStateOf(
+  child: ChildScheduleInput,
+  today = todayInJst(),
+): ChildScheduleState | null {
+  if (child.archivedAt) {
+    return null;
   }
 
   const completed = child.assessments

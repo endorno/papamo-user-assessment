@@ -521,7 +521,7 @@ export interface ReportGenerator {
 | POST   | `/assessments/:id/revert`   | `{ updatedAt }`。完了済みの回の入力を、レポートを作ったときの内容に戻す。下書きと、後続のアセスメントが存在する回は 409 |
 | GET    | `/assessments/:id/report`   | レポート取得。担当していない管理者も読める（`access: 'admin'`。`readOnly` は true。担当なら `access: 'member'`）。レポート作成後の未反映の変更の有無 `hasUnreportedChanges` と、Drive の保存状態 `drive`（フォルダ・2つのPDFのURL、保存日時、いまの版を保存済みか `upToDate`。Drive 未設定なら null）も返す。`complete` の応答も同じ形                                                                                                                                                |
 | POST   | `/assessments/:id/report/pdf` | `{ html }`（画面に表示したレポート全体と CSS を1枚にしたHTML）を Browser Run で A4 のPDFにして `application/pdf` で返す。権限とレポートの有無はレポート取得と同じ確認（403 / 404） |
-| GET    | `/admin/children`           | 管理者のみ（ほかは 403。以下 `/admin/*` は同じ）。全お子さま（アーカイブ中も）から条件に合う1ページ（`ADMIN_CHILDREN_PAGE_SIZE`＝50名）。条件は検索パラメータ `q`（名前・短縮ID・IDの全体・共有コード（4文字から）・担当コーチの名前とメール）・`coach`・`role`（`owner` でそのコーチがオーナーの分だけ）・`scope`（`active`／`archived`／`all`）・`state`（`all`／`draft`／`due`／`first`／`ok`）・`sort`（`state`／`name`／`created`）・`page`。不正な値は既定に戻し、範囲外のページは最後のページを返す。お子さまごとに担当のコーチと役割・共有コード2本・状態・最後の完了回・入力中の回、ほかに `total`、在籍・状態ごとの人数 `counts`（在籍・状態の絞り込みの前の数）、表に出るコーチ（最終利用 `lastSeenAt` つき）を返す（§15.2） |
+| GET    | `/admin/children`           | 管理者のみ（ほかは 403。以下 `/admin/*` は同じ）。全お子さま（アーカイブ中も）から条件に合う1ページ（`ADMIN_CHILDREN_PAGE_SIZE`＝50名）。条件は検索パラメータ `q`（名前・短縮ID・IDの全体・共有コード（4文字から）・担当コーチの名前とメール）・`coach`・`role`（`owner` でそのコーチがオーナーの分だけ）・`scope`（`active`／`archived`／`all`）・`state`（`all`／`first`／`due`／`ok`。入力中は状態にしない。§15.1）・`sort`（`state`／`name`／`created`）・`page`。不正な値は既定に戻し、範囲外のページは最後のページを返す。お子さまごとに担当のコーチと役割・共有コード2本・状態・最後の完了回・入力中の回、ほかに `total`、在籍・状態ごとの人数 `counts`（在籍・状態の絞り込みの前の数）、表に出るコーチ（最終利用 `lastSeenAt` つき）を返す（§15.2） |
 | GET    | `/admin/coaches`            | 全コーチと、担当・オーナーのお子さまの人数（アーカイブ中を除く）・最終利用。数百名なので全員を返し、Web で絞る |
 | GET    | `/admin/children/:id`       | お子さまの詳細・全回の履歴・管理者の操作の記録（新しい順）と、関わったコーチ（担当・各回・登録・記録に出る人。担当にする候補は `/admin/coaches` から選ぶ） |
 | POST   | `/admin/children/:id/members` | `{ coachId }` をメンバーとして追加。すでに担当なら 409、表示名の無いコーチは 404、担当が上限（100名）なら 409。更新後の詳細を返す（以下も同じ） |
@@ -756,6 +756,7 @@ export interface ReportGenerator {
   - 「お子さま」「コーチ」はページの移動なので、タブ（tablist）ではなくリンク（`AdminPageHead`）で切り替える。「お子さま」とパンくずの「管理」は、最後に見ていた一覧の条件・ページへ戻す（`rememberChildrenSearch`・`childrenListPath`。sessionStorage）。
   - お子さまの一覧は条件を変えるたびに API で1ページ（50名）を読む。条件（`q`・`coach`・`role`・`scope`・`state`・`sort`・`page`）は URL に `replace` で残し、既定の値は書かない。検索欄は打ち終わってから300ms 待って反映し、Enter ですぐ反映する。読み込み中は前の表を薄くして残す（空にすると画面が跳ねるため）。条件を変えたら1ページ目に戻す。
   - 状態の絞り込みは、状態ごとの人数つきのボタン（`aria-pressed`）にする。人数で全体の様子が分かるようにするため。アーカイブ中には状態が無いので、在籍が「アーカイブ中」のときは出さない。
+  - 状態は担当一覧と違い「入力中」を作らず、完了した回だけで 初回未実施／次回が近い・過ぎている／予定どおり に分ける（shared の `scheduleStateOf`。2026-12-11）。入力中の回があると未完了の子どもがそこへまとまり、初回が済んでいない・予定を過ぎている子を数えられなかったため。入力中の回は表の「最後のアセスメント」の欄に「第N回を入力中」と添える。「対応が必要な順」は 次回が近い（超過が大きい順）→ 初回未実施 → 予定どおり → アーカイブ中。
   - コーチは300名を select に並べると探せないので、名前・メールで探して1人選ぶ欄（`CoachCombobox`。WAI-ARIA の combobox。候補は8名まで）にする。お子さまの一覧のコーチの絞り込みと、詳細の「ほかのコーチを担当にする」で使う。候補はコーチの一覧（`useAdminCoaches` が `/admin/coaches` を開いたときに1回読む）から引く。名前は表示名のあるコーチを先に、数字は数の大きさで並べる（`compareCoachLabels`）。
   - コーチの一覧（`/admin/coaches`）は全員を1回で読み、絞り込み・並べ替え・ページ分け（50名）は画面で行う。条件は URL に残す。
   - ページ送り（`components/Pagination.tsx`）は最初・最後と前後のページだけを番号で出し、間は「…」にする（7ページまでは全部）。スマホ幅では番号を畳んで「前へ・N / Mページ・次へ」にする。
@@ -814,10 +815,10 @@ export interface ReportGenerator {
 - 開発用の一括削除（`DELETE /dev-tools/children`）は担当一覧を空にする操作。自分がオーナーの子どもはアーカイブ中も含めてアセスメント・レポートごと消し、他コーチがオーナーの子どもは自分の担当紐づきだけを消す。`prev_assessment_id` は `RESTRICT` なので、先に参照を `NULL` にしてから回をまとめて消す。
 - 管理者の判定は認証ミドルウェアで `context.set('isAdmin', …)` に置き、`CoachRecord` には持たせない（2026-12-09）。`/admin/*` は `routes/admin.ts` の `requireAdmin` で守る。レポートの取得・PDF は `getReport(env, id, { id, isAdmin })` で、担当していなければ管理者だけ通す。
   - 管理画面の一覧（`services/admin.ts` の `listAdminChildren`）は、検索・状態の絞り込み・並べ替え・ページ分けを DB で行い、担当・回の詳細はページの50名分だけ読む（2026-12-10。それまでは全件を返して画面で絞っていた）。問い合わせは「在籍・状態ごとの人数（GROUP BY）」→「ページの ID（ORDER BY … LIMIT/OFFSET）」→「ページの分の担当・回・コーチ」の順。並びの最後は ID にして、ページをまたいでも順番がぶれないようにする。
-  - 状態（`stateOf` と同じ判定）は SQL の CASE で出す。次回予定日（月末を切り詰めた3か月後）は SQL で再現せず、「次回が近い」になる実施日の上限 `lastDueAssessedOn(today)`（shared）と、直近の完了回の実施日を比べる。次回予定日は実施日が後ろほど遅いので境目は1つに決まり、`status.test.ts` で `stateOf` と1日ずつ一致を確かめている。名前の並びは DB の文字コード順（ひらがな・カタカナは五十音に近い）。
+  - 状態（`scheduleStateOf` と同じ判定）は SQL の CASE で出す。次回予定日（月末を切り詰めた3か月後）は SQL で再現せず、「次回が近い」になる実施日の上限 `lastDueAssessedOn(today)`（shared）と、直近の完了回の実施日を比べる。次回予定日は実施日が後ろほど遅いので境目は1つに決まり、`status.test.ts` で `scheduleStateOf` と1日ずつ一致を確かめている。名前の並びは DB の文字コード順（ひらがな・カタカナは五十音に近い）。
   - 検索の LIKE は `%`・`_` をエスケープする（`likeContains`）。コーチ名は「コーチ」まで打っても当たるよう `display_name || 'コーチ'` で探す。D1 のバインド変数の上限（100）があるので、ページの人数（50）を大きくしすぎない。コーチを ID で読むときは90件ずつに分ける（`coachesByIds`）。
   - 規模の確認（2026-12-10、手元の workerd の D1）：コーチ300名・お子さま1万名・完了回約1万件・レポート本文 約9KB で、一覧は既定の並びが70〜90ms、名前順・登録順が約30ms、検索・コーチの絞り込みが10〜30ms、応答は約30KB。コーチの一覧・お子さまの詳細は10ms 以内。計測に使ったテストは `tmp/admin-preview/admin-scale.test.ts`（コミットしない。`apps/api/src/routes/` に写して動かす）。
-  - 一覧はアセスメントの入力の本文（`data`）を読まず、入力中の回と最後の完了回について、状態判定に要る値（実施日・到達Lv・困りごと）だけを `json_extract` で取る。完了回の実施日はレポートに反映した入力（`reports.assessment_input`）を優先する（§2.5）。
+  - 一覧はアセスメントの入力の本文（`data`）を読まず、入力中の回と最後の完了回について、表と状態判定に要る値（回・担当・実施日）だけを読む。完了回の実施日はレポートに反映した入力（`reports.assessment_input`）を優先する（§2.5）。
   - お子さまの詳細の応答には、関わったコーチ（担当・各回・登録・操作の記録）だけを載せる。全コーチは `/admin/coaches` で別に読む。
   - コーチの最終利用（`lastSeenAt`）は `coaches.updated_at`。認証のたびに upsert で更新される（Drive の列の更新は `updated_at` を変えない）。
   - オーナー移譲の書き込み（元のオーナーを下げる → 新しいオーナー → オーナーを移すコードの作り直し）は `children.ts` の `ownerTransferStatements` を共有コードの取り込みと共用し、操作の記録と同じ D1 batch で書く。外すときは `role = 'member'` の条件付きで消し、同時にオーナーへ変わっていたら消さない。

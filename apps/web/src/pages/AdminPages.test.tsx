@@ -63,7 +63,7 @@ function adminChild(overrides: Partial<AdminChild> & Pick<AdminChild, 'id' | 'na
 }
 
 const children: AdminChild[] = [
-  adminChild({ id: '01K7A3B4C5D6E7F8G9HJKM7K3Q', name: 'はると' }),
+  adminChild({ id: '01K7A3B4C5D6E7F8G9HJKM7K3Q', name: 'はると', draft: { id: 'assessment-1', seqNo: 1 } }),
   adminChild({
     id: '01K7A3B4C5D6E7F8G9HJKMZZ22',
     name: 'ゆい',
@@ -85,7 +85,7 @@ function listResponse(list: AdminChild[], overrides: Partial<AdminChildrenRespon
     page: 1,
     pageSize: 50,
     total: list.length,
-    counts: { active: 2, archived: 1, states: { draft: 0, due: 0, first: 1, ok: 1 } },
+    counts: { active: 2, archived: 1, states: { first: 1, due: 0, ok: 1 } },
     ...overrides,
   };
 }
@@ -138,8 +138,14 @@ describe('管理画面：すべてのお子さま', () => {
     expect(screen.getByRole('link', { name: 'ゆいちゃん' }).closest('tr')).toHaveTextContent('たなかコーチ60日以上利用なし');
     expect(listUrls(fetchMock)).toEqual(['/api/admin/children']);
 
+    // 入力中でも状態は完了した回で決め、入力中の回は「最後のアセスメント」の欄に添える。
+    const drafting = screen.getByRole('link', { name: 'はるとくん' }).closest('tr')!;
+    expect(drafting).toHaveTextContent('初回アセスメント未実施');
+    expect(drafting).toHaveTextContent('第1回を入力中');
+
     const states = screen.getByRole('group', { name: '状態で絞り込む' });
-    expect(within(states).getByRole('button', { name: /すべて/ })).toHaveTextContent('2');
+    expect(within(states).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['すべて2', '初回未実施1', '次回が近い・過ぎている0', '予定どおり1']);
     fireEvent.click(within(states).getByRole('button', { name: /予定どおり/ }));
     await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?state=ok'));
     await waitFor(() => expect(rowNames()).toEqual([expect.stringContaining('ゆい')]));

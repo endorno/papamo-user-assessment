@@ -8,7 +8,7 @@ import {
   lastDueAssessedOn,
   normalizeShareCode,
   SHORT_CHILD_ID_LENGTH,
-  stateOf,
+  scheduleStateOf,
   todayInJst,
   type AdminAuditAction,
   type AdminChild,
@@ -18,8 +18,7 @@ import {
   type AdminCoach,
   type AdminCoachSummary,
   type AssessmentProgress,
-  type ChildListState,
-  type ExerciseKey,
+  type ChildScheduleState,
   type Honorific,
 } from '@papamo/shared';
 
@@ -85,7 +84,7 @@ function linksOf(rows: LinkRow[]): AdminChild['coaches'] {
     .map((row) => ({ coachId: row.coachId, role: row.role as 'owner' | 'member', linkedAt: row.createdAt }));
 }
 
-type ListedAssessment = AssessmentProgress & { id: string; seqNo: number; coachId: string };
+type ListedAssessment = Pick<AssessmentProgress, 'status' | 'assessedOn'> & { id: string; seqNo: number; coachId: string };
 
 function adminChildOf(row: ChildRow, links: LinkRow[], assessmentsForChild: ListedAssessment[], today: string): AdminChild {
   const draft = assessmentsForChild.find((assessment) => assessment.status === 'draft');
@@ -104,21 +103,12 @@ function adminChildOf(row: ChildRow, links: LinkRow[], assessmentsForChild: List
     shareCode: formatShareCode(row.shareCode),
     ownerShareCode: formatShareCode(row.ownerShareCode),
     coaches: linksOf(links),
-    state: stateOf({ archivedAt: row.archivedAt, assessments: assessmentsForChild }, today),
+    state: scheduleStateOf({ archivedAt: row.archivedAt, assessments: assessmentsForChild }, today),
     latestCompleted: latestCompleted
       ? { id: latestCompleted.id, seqNo: latestCompleted.seqNo, assessedOn: latestCompleted.assessedOn, coachId: latestCompleted.coachId }
       : null,
     draft: draft ? { id: draft.id, seqNo: draft.seqNo } : null,
   };
-}
-
-function parseJsonOr<T>(value: string | null, fallback: T): T {
-  if (!value) return fallback;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return fallback;
-  }
 }
 
 /** LIKE の % と _ を文字として探す（ESCAPE '\' と組で使う）。 */
@@ -163,7 +153,7 @@ function coachCondition({ coach, role }: AdminChildrenQuery): SQL | undefined {
 }
 
 /**
- * 検索・コーチの条件に合うお子さまと、状態の判定に要る値（入力中の回があるか・直近の完了回の実施日）。
+ * 検索・コーチの条件に合うお子さまと、状態の判定に要る値（直近の完了回の実施日）。
  * 担当一覧と同じく、完了回の実施日はレポートに反映した入力のものを使う。
  */
 function listedChildren(env: Env, query: AdminChildrenQuery) {
@@ -174,9 +164,6 @@ function listedChildren(env: Env, query: AdminChildrenQuery) {
     name: children.name,
     createdAt: children.createdAt,
     archived: sql<number>`(${children.archivedAt} IS NOT NULL)`.as('archived'),
-    hasDraft: sql<number>`EXISTS (
-      SELECT 1 FROM ${assessments} AS draft WHERE draft.child_id = ${childId} AND draft.status = 'draft'
-    )`.as('has_draft'),
     latestOn: sql<string | null>`(
       SELECT coalesce(json_extract(report.assessment_input, '$.assessedOn'), done.assessed_on)
       FROM ${assessments} AS done LEFT JOIN ${reports} AS report ON report.assessment_id = done.id
@@ -187,16 +174,15 @@ function listedChildren(env: Env, query: AdminChildrenQuery) {
 }
 
 type ListedChildren = ReturnType<typeof listedChildren>;
-type StateKey = ChildListState['key'];
+type StateKey = ChildScheduleState['key'];
 
 /**
- * 一覧の状態（stateOf と同じ判定）を SQL で出す。次回予定日（月末を切り詰めた3か月後）は SQL で求めず、
+ * 一覧の状態（scheduleStateOf と同じ判定。入力中の回は数えない）を SQL で出す。次回予定日（月末を切り詰めた3か月後）は SQL で求めず、
  * 「次回が近い」になる実施日の上限（lastDueAssessedOn）との比較で済ませる。
  */
 function stateKeyOf(listed: ListedChildren, today: string) {
   return sql<StateKey | null>`CASE
     WHEN ${listed.archived} THEN NULL
-    WHEN ${listed.hasDraft} THEN 'draft'
     WHEN ${listed.latestOn} IS NULL THEN 'first'
     WHEN ${listed.latestOn} <= ${lastDueAssessedOn(today)} THEN 'due'
     ELSE 'ok'
@@ -205,14 +191,14 @@ function stateKeyOf(listed: ListedChildren, today: string) {
 
 /**
  * 並び。ページに分けても順番がぶれないよう、最後は ID で決める。
- * 「対応が必要な順」は担当一覧と同じく 入力中 → 次回が近い（超過が大きい順）→ 初回未実施 → 予定どおり → アーカイブ中。
+ * 「対応が必要な順」は 次回が近い（超過が大きい順）→ 初回未実施 → 予定どおり → アーカイブ中（担当一覧から「入力中」を除いた順）。
  * 名前は DB の文字コード順（ひらがな・カタカナは五十音に近い）。
  */
 function orderOf(listed: ListedChildren, stateKey: SQL, sort: AdminChildrenQuery['sort']): SQL[] {
   if (sort === 'name') return [asc(listed.name), asc(listed.id)];
   if (sort === 'created') return [desc(listed.createdAt), asc(listed.id)];
   return [
-    sql`CASE ${stateKey} WHEN 'draft' THEN 0 WHEN 'due' THEN 1 WHEN 'first' THEN 2 WHEN 'ok' THEN 3 ELSE 4 END`,
+    sql`CASE ${stateKey} WHEN 'due' THEN 0 WHEN 'first' THEN 1 WHEN 'ok' THEN 2 ELSE 3 END`,
     sql`CASE WHEN ${stateKey} = 'due' THEN ${listed.latestOn} END`,
     asc(listed.name),
     asc(listed.id),
@@ -235,7 +221,7 @@ async function adminChildrenByIds(env: Env, ids: string[], today: string) {
   const [childRows, linkRows, assessmentRows] = await Promise.all([
     db.select().from(children).where(inArray(children.id, ids)).all(),
     db.select().from(childCoaches).where(inArray(childCoaches.childId, ids)).all(),
-    // 状態の判定に要るのは「入力中の回」と「直近の完了回」だけなので、それ以外の回と入力の本文は読まない。
+    // 表に出すのは「入力中の回」と「直近の完了回」（状態の判定に要るのは後者の実施日）だけなので、それ以外の回と入力の本文は読まない。
     db
       .select({
         id: assessments.id,
@@ -243,10 +229,7 @@ async function adminChildrenByIds(env: Env, ids: string[], today: string) {
         seqNo: assessments.seqNo,
         status: assessments.status,
         coachId: assessments.coachId,
-        unlockExt: assessments.unlockExt,
         assessedOn: sql<string>`coalesce(json_extract(${reports.assessmentInput}, '$.assessedOn'), ${assessments.assessedOn})`,
-        lv: sql<string | null>`json_extract(${assessments.data}, '$.lv')`,
-        troubles: sql<string | null>`json_extract(${assessments.data}, '$.troubles')`,
       })
       .from(assessments)
       .leftJoin(reports, eq(reports.assessmentId, assessments.id))
@@ -276,9 +259,6 @@ async function adminChildrenByIds(env: Env, ids: string[], today: string) {
       coachId: row.coachId,
       status: row.status as 'draft' | 'done',
       assessedOn: row.assessedOn,
-      unlockExt: row.unlockExt,
-      lv: parseJsonOr<Partial<Record<ExerciseKey, number>>>(row.lv, {}),
-      troubles: parseJsonOr<string[]>(row.troubles, []),
     };
     assessmentsByChild.set(row.childId, [...(assessmentsByChild.get(row.childId) ?? []), listed]);
   }
@@ -311,7 +291,7 @@ export async function listAdminChildren(env: Env, query: AdminChildrenQuery): Pr
     .from(listed)
     .groupBy(sql`${listed.archived}`, stateKey)
     .all();
-  const counts: AdminChildCounts = { active: 0, archived: 0, states: { draft: 0, due: 0, first: 0, ok: 0 } };
+  const counts: AdminChildCounts = { active: 0, archived: 0, states: { first: 0, due: 0, ok: 0 } };
   for (const row of countRows) {
     if (row.archived) {
       counts.archived += row.count;

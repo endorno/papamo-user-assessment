@@ -273,24 +273,30 @@ describe('管理画面の API', () => {
       testEnv.DB.prepare(`UPDATE reports SET assessment_input = json_set(assessment_input, '$.assessedOn', ?) WHERE assessment_id = ?`)
         .bind(longAgo, dueAssessment.id),
     ]);
+    // 次の回を入力中でも、完了するまでは前の回で判定する。
+    const dueDraft = await request(owner, `/children/${due.id}/assessments`, { method: 'POST', body: JSON.stringify({ unlockExt: false }) });
+    expect(dueDraft.status).toBe(201);
 
+    // 入力中は状態にせず、完了した回で 初回未実施／次回が近い・過ぎている／予定どおり に分ける。
     const all = await adminList(admin, { coach: owner.coachId, scope: 'all' });
-    expect(namesOf(all)).toEqual(['にゅうりょく', 'ちかい', 'はじめ', 'よてい', 'たいかい']);
-    expect(all.children.map((child) => child.state?.key ?? null)).toEqual(['draft', 'due', 'first', 'ok', null]);
-    expect(all.counts).toEqual({ active: 4, archived: 1, states: { draft: 1, due: 1, first: 1, ok: 1 } });
+    expect(namesOf(all)).toEqual(['ちかい', 'にゅうりょく', 'はじめ', 'よてい', 'たいかい']);
+    expect(all.children.map((child) => child.state?.key ?? null)).toEqual(['due', 'first', 'first', 'ok', null]);
+    expect(all.children.map((child) => child.draft?.seqNo ?? null)).toEqual([2, 1, null, null, null]);
+    expect(all.counts).toEqual({ active: 4, archived: 1, states: { first: 2, due: 1, ok: 1 } });
 
     expect(namesOf(await adminList(admin, { coach: owner.coachId, state: 'due' }))).toEqual(['ちかい']);
+    expect(namesOf(await adminList(admin, { coach: owner.coachId, state: 'first' }))).toEqual(['にゅうりょく', 'はじめ']);
     expect(namesOf(await adminList(admin, { coach: owner.coachId, scope: 'archived' }))).toEqual(['たいかい']);
     // アーカイブ中には状態が無いので、状態で絞るとアーカイブだけの一覧は空になる。
-    expect(await adminList(admin, { coach: owner.coachId, scope: 'archived', state: 'draft' })).toMatchObject({ total: 0, children: [] });
+    expect(await adminList(admin, { coach: owner.coachId, scope: 'archived', state: 'first' })).toMatchObject({ total: 0, children: [] });
     expect(namesOf(await adminList(admin, { coach: owner.coachId, sort: 'name' })))
       .toEqual(['ちかい', 'にゅうりょく', 'はじめ', 'よてい']);
     expect(namesOf(await adminList(admin, { coach: owner.coachId, sort: 'created' })))
       .toEqual(['よてい', 'ちかい', 'にゅうりょく', 'はじめ']);
     expect(first.id).toBeTruthy();
-    // 手で書き換えた URL でも、不正な値は既定に戻して返す。
-    expect(namesOf(await adminList(admin, { coach: owner.coachId, scope: 'x', state: 'y', sort: 'z', page: '-1' })))
-      .toEqual(['にゅうりょく', 'ちかい', 'はじめ', 'よてい']);
+    // 手で書き換えた URL でも、不正な値（廃止した「入力中」を含む）は既定に戻して返す。
+    expect(namesOf(await adminList(admin, { coach: owner.coachId, scope: 'x', state: 'draft', sort: 'z', page: '-1' })))
+      .toEqual(['ちかい', 'にゅうりょく', 'はじめ', 'よてい']);
   });
 
   it('お名前・短縮ID・共有コード・担当コーチの名前とメールで探し、コーチの役割でも絞り込める', async () => {

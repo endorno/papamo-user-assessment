@@ -47,11 +47,14 @@ const LOAD_ERROR = 'お子さまの一覧を読み込めませんでした。';
 
 const SCOPE_LABELS: Record<AdminChildScope, string> = { active: '在籍中', archived: 'アーカイブ中', all: 'すべて' };
 const SORT_LABELS: Record<AdminChildSort, string> = { state: '対応が必要な順', name: 'お名前順', created: '登録が新しい順' };
+/**
+ * 状態は完了した回で決める。入力中の回があっても「入力中」にはまとめず、未完了の子どもを
+ * 初回未実施・次回が近い・予定どおりに分けて見られるようにする（入力中は「最後のアセスメント」の欄に出す）。
+ */
 const STATE_FILTERS = [
   { key: 'all', label: 'すべて' },
-  { key: 'draft', label: '入力中' },
-  { key: 'due', label: '次回が近い・過ぎている' },
   { key: 'first', label: '初回未実施' },
+  { key: 'due', label: '次回が近い・過ぎている' },
   { key: 'ok', label: '予定どおり' },
 ] as const;
 

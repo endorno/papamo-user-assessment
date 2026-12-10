@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { genderSchema, gradeCodeSchema, honorificSchema } from './assessment';
-import { childListStateSchema, childViewSchema } from './child';
+import { childScheduleStateSchema, childViewSchema } from './child';
 
 /**
  * 管理画面（/admin）の API。管理者だけが使え、すべてのお子さまを見られる（AGENTS.md §2.2）。
@@ -41,7 +41,11 @@ export const adminChildSchema = z.object({
   ownerShareCode: z.string(),
   /** オーナーが先頭。 */
   coaches: z.array(adminChildLinkSchema),
-  state: childListStateSchema.nullable(),
+  /**
+   * 完了した回で決まる状態（scheduleStateOf）。担当一覧と違い「入力中」は状態にせず、
+   * 未完了の子どもを初回未実施・次回が近い・予定どおりにまとめて見られるようにする。入力中の回は draft で示す。
+   */
+  state: childScheduleStateSchema.nullable(),
   /** 直近の完了回（レポートに反映した実施日）。 */
   latestCompleted: z.object({
     id: z.string(),
@@ -66,7 +70,7 @@ export const ADMIN_SEARCH_MAX_LENGTH = 100;
 export const ADMIN_SHARE_CODE_SEARCH_MIN_LENGTH = 4;
 
 export const ADMIN_CHILD_SCOPES = ['active', 'archived', 'all'] as const;
-export const ADMIN_CHILD_STATE_FILTERS = ['all', 'draft', 'due', 'first', 'ok'] as const;
+export const ADMIN_CHILD_STATE_FILTERS = ['all', 'first', 'due', 'ok'] as const;
 export const ADMIN_CHILD_SORTS = ['state', 'name', 'created'] as const;
 export const ADMIN_CHILD_ROLE_FILTERS = ['any', 'owner'] as const;
 
@@ -110,7 +114,7 @@ export const adminChildrenResponseSchema = z.object({
   counts: z.object({
     active: countSchema,
     archived: countSchema,
-    states: z.object({ draft: countSchema, due: countSchema, first: countSchema, ok: countSchema }),
+    states: z.object({ first: countSchema, due: countSchema, ok: countSchema }),
   }),
 });
 
