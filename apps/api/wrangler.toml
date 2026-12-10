@@ -70,7 +70,8 @@ SUPABASE_JWT_AUDIENCE = "authenticated"
 REPORT_GENERATOR = "rule_v1"
 APP_ENV = "staging"
 NON_PRODUCTION_TOOLS_ENABLED = "true"
-DRIVE_ROOT_FOLDER_ID = "1JmKflTCBP00vSpz3vClqaud1ObPy9KGz"
+# 本番とは別の保存先フォルダ（検証のデータを本番のフォルダに混ぜないため。2026-12-11）。
+DRIVE_ROOT_FOLDER_ID = "134-JlHj93jtubBi78dNfvQdEleJ9wDbT"
 # lesson-admin の env.staging.vars.ADMIN_USER_EMAILS と同じ値。
 ADMIN_USER_EMAILS = "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,dev-admin@local.test"
 

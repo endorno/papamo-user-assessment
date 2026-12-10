@@ -249,7 +249,7 @@ pnpm -r lint && pnpm -r typecheck
 | `REPORT_GENERATOR`    | `rule_v1`（既定）。将来 `llm_v1` などを追加                                          |
 | `APP_ENV`             | `local` / `staging` / `production`。開発用API（大量データ生成・一括削除）の有効判定に使う（§15.2）        |
 | `NON_PRODUCTION_TOOLS_ENABLED` | `true` かつ `APP_ENV` が `local` / `staging` のときだけ開発用APIを有効にする。本番では設定しない |
-| `DRIVE_ROOT_FOLDER_ID` | レポートPDFの保存先（共有ドライブ内のフォルダID）。`wrangler.toml` の `[vars]` に置く |
+| `DRIVE_ROOT_FOLDER_ID` | レポートPDFの保存先（共有ドライブ内のフォルダID）。`wrangler.toml` の `[vars]`（本番）と `[env.staging.vars]` に置き、本番と staging で別のフォルダにする（2026-12-11）。変えたら、その環境の D1 のフォルダの記録を消す（`docs/google-drive.md`） |
 | `ADMIN_USER_EMAILS` / `ADMIN_USER_IDS` | 管理者（§2.1）。カンマ区切り。lesson-admin の同名の値と同じにする。秘密情報ではないので `wrangler.toml` の `[vars]`（本番）と `[env.staging.vars]` に置く（いまはメールだけ）。ローカルは `.dev.vars` で上書きしなければ本番の値を使う |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | **Secret**。Drive に書き込むサービスアカウントの鍵（JSON）。`wrangler secret put` で入れ、リポジトリに置かない。`DRIVE_ROOT_FOLDER_ID` とそろったときだけ Drive へ保存する（ローカルは既定で保存しない）。手順は `docs/google-drive.md` |
 | `TZ` 相当               | コード内で `Asia/Tokyo` 固定。環境変数にしない                                           |
@@ -639,7 +639,7 @@ export interface ReportGenerator {
 - 検索結果に出さない（コーチ専用のため。2026-12-06）。`apps/web/public/_headers` の `X-Robots-Tag: noindex, nofollow`（SPA のフォールバックの応答にも付く）と `index.html` の `<meta name="robots">` で止める。`robots.txt` ではクロールを止めない（止めると noindex が読まれず、URL だけ検索結果に残ることがある）。heyasupo-lab.com のゾーンでは Cloudflare の「管理された robots.txt」が有効で、`apps/web/public/robots.txt` の前に AI の学習用クローラーの拒否が付く。ゾーン全体の設定なので、このリポジトリの都合では変えない。API の JSON には付けない（認証が無ければ 401 で中身が出ないため）。
 - D1 マイグレーションは自動化しない（Workers Builds の自動発行トークンに D1 の権限が無いため。2026-12-04）。マイグレーションを含む変更は、**`main` へ push する前に** `pnpm db:migrate:production` を手で実行する（公式リリース後のマイグレーションは追記だけなので、DB が先に進んでいても動いているコードは壊れない。§4.1）。PR の説明に必ず明記する。staging は `pnpm db:migrate:staging` を `deploy:staging` の前に。実行前に対象環境のD1 IDを確認する。
 - バインディングは環境に継承されないため、`[browser]` は `[env.staging.browser]` にも書く。Browser Run の利用枠は Workers Free で1日10分、Paid で月10時間（超過は従量）。PDF 1件は数秒。
-- Secrets は `wrangler secret put`（staging は `--env staging`）。リポジトリに置かない。いまあるのは `GOOGLE_SERVICE_ACCOUNT_KEY`（Drive 保存用。環境ごとに入れる。`docs/google-drive.md`）。Drive の保存先フォルダ（`DRIVE_ROOT_FOLDER_ID`）は当面 local・staging・本番で同じ。
+- Secrets は `wrangler secret put`（staging は `--env staging`）。リポジトリに置かない。いまあるのは `GOOGLE_SERVICE_ACCOUNT_KEY`（Drive 保存用。環境ごとに入れる。`docs/google-drive.md`）。Drive の保存先フォルダ（`DRIVE_ROOT_FOLDER_ID`）は本番と staging で分ける（2026-12-11。それまで staging で保存したPDFは本番のフォルダに残したまま移さない）。ローカルは `.dev.vars` で指定する。
 - 本番の Worker と同じドメインには、前身のプロトタイプ（v0。Cloudflare Access で保護）が載っていた。2026-12-04 にこのリポジトリへ置き換えた。v0 が使っていた Cloudflare Access のアプリ・Secret・AI Gateway は不要で、本ツールに Access はかけない（認証は Google ログイン。§2.1）。
 
 ---

@@ -8,7 +8,7 @@
 | D1 | `papamo-user-assessment-production`（APAC） |
 | Supabase | lesson-admin 本番 `https://jcdmiynddgaunozwandd.supabase.co` |
 | Custom Domain | `user-assessment.heyasupo-lab.com`（`workers.dev`・Preview URL は無効） |
-| Drive の保存先 | staging と同じフォルダ（`wrangler.toml` の `DRIVE_ROOT_FOLDER_ID`。当面共用） |
+| Drive の保存先 | 本番専用のフォルダ（`wrangler.toml` の `[vars]` の `DRIVE_ROOT_FOLDER_ID`。staging は別のフォルダ。2026-12-11） |
 
 ブランチの使い分けは AGENTS.md §11。staging は任意のブランチ（基本は `develop`）から `pnpm run deploy:staging` で出します（`docs/staging-deployment.md`）。
 

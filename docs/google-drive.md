@@ -47,7 +47,7 @@
 
 ## 初回の設定
 
-保存先フォルダの ID は `apps/api/wrangler.toml` の `DRIVE_ROOT_FOLDER_ID` に設定済みです（本番・ステージングとも `1JmKflTCBP00vSpz3vClqaud1ObPy9KGz`）。残りは、書き込みに使う **サービスアカウント** の用意です。
+保存先フォルダの ID は `apps/api/wrangler.toml` の `DRIVE_ROOT_FOLDER_ID` に設定済みです（本番は `[vars]` の `1JmKflTCBP00vSpz3vClqaud1ObPy9KGz`、ステージングは `[env.staging.vars]` の `134-JlHj93jtubBi78dNfvQdEleJ9wDbT`）。検証のデータが本番のフォルダに混ざらないよう、環境ごとに別のフォルダにしています（2026-12-11 に分けました。それまでステージングで保存したPDFは、本番のフォルダに残っています）。どちらのフォルダも、手順4のとおりサービスアカウントを共有ドライブのメンバーにしてください。残りは、書き込みに使う **サービスアカウント** の用意です。
 
 サービスアカウントは、人ではなくプログラムが使う Google アカウントです。鍵（JSON ファイル）を持つプログラムだけがそのアカウントとして操作でき、共有されたフォルダにしか触れません。
 
@@ -131,7 +131,24 @@ pnpm --filter @papamo/api exec wrangler secret put GOOGLE_SERVICE_ACCOUNT_KEY < 
 - Drive 上でフォルダやPDFをゴミ箱へ移した場合は、次に保存するときに作り直します。
 - アーカイブしたお子さまのフォルダはそのまま残ります。
 - ステージングのシードや DB の作り直しでは、Drive 上のフォルダは消えません（新しいフォルダが作られます）。検証で溜まったフォルダは Drive 上で消してください。
-- 本番を公開するときは、ステージングの検証データと混ざらないよう、ステージング用の保存先フォルダを分けることを検討してください（`wrangler.toml` の `[env.staging.vars]` の `DRIVE_ROOT_FOLDER_ID`）。
+- 保存先フォルダを変えたときは、その環境の D1 に残っているコーチ・お子さまのフォルダの記録を消してください（下記「保存先フォルダを変えるとき」）。消さないと、アプリはこれまでのフォルダを覚えていて、そこへ保存し続けます。
+
+## 保存先フォルダを変えるとき
+
+アプリはコーチのフォルダとお子さまのフォルダを ID で覚えていて（`coaches.drive_folder_id`・`children.drive_folder_id`）、フォルダがゴミ箱に無い限り、保存先フォルダ（`DRIVE_ROOT_FOLDER_ID`）の外にあってもそのまま使います。そのため、`DRIVE_ROOT_FOLDER_ID` を変えただけでは、すでにフォルダのあるコーチは元の場所へ保存し続けます。
+
+1. 新しいフォルダが共有ドライブの中にあり、サービスアカウントがその共有ドライブのメンバー（管理者）になっていることを確かめる（手順4）
+2. `wrangler.toml` の `DRIVE_ROOT_FOLDER_ID` を変えてデプロイする
+3. その環境の D1 で、フォルダの記録を消す（例はステージング。実行前に `wrangler.toml` の D1 を確かめる）
+
+   ```bash
+   pnpm --filter @papamo/api exec wrangler d1 execute DB --env staging --remote \
+     --command "UPDATE coaches SET drive_folder_id = NULL, drive_shared_email = NULL; UPDATE children SET drive_folder_id = NULL;"
+   ```
+
+- 元のフォルダとPDFは、名前も中身も変えずに残ります。保存済みのPDFへのリンク（`reports` の列）は消さないので、過去のレポートの画面からは元のフォルダのPDFを開けます。
+- 次にレポートを保存するとき（レポートを更新したとき、まだ保存していないレポートを開いたとき）に、新しい保存先フォルダの下にコーチとお子さまのフォルダを作り、そこへ保存します。保存済みのレポートは、更新しない限り保存し直しません。
+- 子どもページ・一覧の Drive のフォルダへのリンクは、次の保存まで出ません。
 
 ## うまく保存できないとき
 
