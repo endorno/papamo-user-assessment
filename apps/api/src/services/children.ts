@@ -55,7 +55,7 @@ export class ChildLimitError extends Error {
  * 完了済みの回はレポートに反映した入力で見せ、完了後の未反映の編集は「レポートを更新」まで出さない
  * （下書きの目標を完了まで出さないのと同じ考え方）。
  */
-function assessmentProgressFrom(row: {
+export function assessmentProgressFrom(row: {
   id: string;
   seqNo: number;
   status: string;
@@ -415,6 +415,28 @@ export async function patchChild(env: Env, childId: string, input: ChildPatchReq
   }).where(eq(children.id, childId)).run();
 }
 
+/**
+ * オーナーを移す書き込み（D1 batch に渡す）。共有コードでの移譲と管理者による移譲で共通。
+ * 元のオーナーはメンバーへ下げ、新しいオーナーは担当済みなら上げ、そうでなければオーナーとして紐づける。
+ * お子さまごとにオーナーは1人だけ（child_coaches_one_owner）なので、この順に並べる。
+ */
+export function ownerTransferStatements(env: Env, childId: string, coachId: string, alreadyLinked: boolean, now: string) {
+  const db = dbFor(env);
+  const demoteCurrentOwner = db.update(childCoaches).set({ role: 'member' }).where(
+    and(eq(childCoaches.childId, childId), eq(childCoaches.role, 'owner')),
+  );
+  const promoteNewOwner = alreadyLinked
+    ? db.update(childCoaches).set({ role: 'owner' }).where(
+        and(eq(childCoaches.childId, childId), eq(childCoaches.coachId, coachId)),
+      )
+    : db.insert(childCoaches).values({ childId, coachId, role: 'owner', createdAt: now });
+  // 使ったコードで旧オーナーが取り戻せないよう、移譲のたびに作り直す。
+  const renewOwnerShareCode = db.update(children)
+    .set({ ownerShareCode: newShareCode(), updatedAt: now })
+    .where(eq(children.id, childId));
+  return [demoteCurrentOwner, promoteNewOwner, renewOwnerShareCode] as const;
+}
+
 export async function importChild(env: Env, coachId: string, code: string) {
   const db = dbFor(env);
   const normalized = normalizeShareCode(code);
@@ -445,19 +467,7 @@ export async function importChild(env: Env, coachId: string, code: string) {
   const now = new Date().toISOString();
   try {
     if (isOwnerTransfer) {
-      const demoteCurrentOwner = db.update(childCoaches).set({ role: 'member' }).where(
-        and(eq(childCoaches.childId, child.id), eq(childCoaches.role, 'owner')),
-      );
-      const promoteNewOwner = existing
-        ? db.update(childCoaches).set({ role: 'owner' }).where(
-            and(eq(childCoaches.childId, child.id), eq(childCoaches.coachId, coachId)),
-          )
-        : db.insert(childCoaches).values({ childId: child.id, coachId, role: 'owner', createdAt: now });
-      // 使ったコードで旧オーナーが取り戻せないよう、移譲のたびに作り直す。
-      const renewOwnerShareCode = db.update(children)
-        .set({ ownerShareCode: newShareCode(), updatedAt: now })
-        .where(eq(children.id, child.id));
-      await db.batch([demoteCurrentOwner, promoteNewOwner, renewOwnerShareCode]);
+      await db.batch(ownerTransferStatements(env, child.id, coachId, Boolean(existing), now));
     } else {
       await db.insert(childCoaches).values({ childId: child.id, coachId, role: 'member', createdAt: now }).run();
     }

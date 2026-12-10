@@ -13,6 +13,7 @@ export const testCoach: MeResponse = {
   email: 'coach@example.com',
   displayName: 'さとう',
   driveFolderUrl: null,
+  isAdmin: false,
 };
 
 /**

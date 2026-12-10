@@ -6,10 +6,17 @@ import type { ReportPdfRenderer } from './services/report-pdf';
 
 export type Env = Omit<
   WorkerBindings,
-  'APP_ENV' | 'NON_PRODUCTION_TOOLS_ENABLED' | 'GOOGLE_SERVICE_ACCOUNT_KEY'
+  'APP_ENV' | 'NON_PRODUCTION_TOOLS_ENABLED' | 'GOOGLE_SERVICE_ACCOUNT_KEY' | 'ADMIN_USER_EMAILS'
 > & {
   APP_ENV: 'local' | 'staging' | 'production';
   NON_PRODUCTION_TOOLS_ENABLED: 'true' | 'false';
+  /**
+   * 管理者の許可リスト（カンマ区切り）。lesson-admin と同じ名前・同じ判定（services/admin-access.ts）。
+   * wrangler types は値そのものを型にするため、文字列として宣言し直す。ID は Supabase のプロジェクトごとに違うので、
+   * 本番・staging はメールだけを使い、ID はローカルで使いたいときだけ .dev.vars に置く。
+   */
+  ADMIN_USER_EMAILS?: string;
+  ADMIN_USER_IDS?: string;
   /**
    * Googleドライブへ保存するサービスアカウントの鍵（JSON）。`wrangler secret put` で入れる Secret のため、
    * wrangler types は .dev.vars にあるときしか型を出さない。設定していない環境があるので optional で宣言する。
@@ -25,6 +32,8 @@ export interface CoachRecord {
 
 export interface AppVariables {
   coach: CoachRecord;
+  /** 管理者（/admin を使える）か。認証のたびに許可リストから判定する（services/admin-access.ts）。 */
+  isAdmin: boolean;
   token: JWTPayload;
   renderPdf: ReportPdfRenderer;
   drive: DriveConnector;

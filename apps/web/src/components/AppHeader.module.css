@@ -108,7 +108,28 @@
   font-weight: 700;
 }
 
+/* 管理画面への入口。担当の画面と取り違えないよう、紫の枠で分ける。 */
+.adminLink {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px solid #c4b7e6;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.adminLink:hover {
+  border-color: var(--violet);
+}
+
 .brand:focus-visible,
+.adminLink:focus-visible,
 .breadcrumbs a:focus-visible,
 .profileLink:focus-visible,
 .account button:focus-visible {

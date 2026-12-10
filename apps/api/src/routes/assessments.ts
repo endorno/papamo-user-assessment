@@ -38,6 +38,10 @@ function serviceError(context: AppContext, caught: unknown) {
   return internalError(context, caught, 'assessment.request', 'アセスメントを処理できませんでした。');
 }
 
+function reportViewer(context: AppContext) {
+  return { id: context.get('coach').id, isAdmin: context.get('isAdmin') };
+}
+
 /** レポート応答に Googleドライブの保存状態を添える。保存を設定していない環境では null。 */
 async function withDriveStatus<T extends { assessmentId: string }>(context: AppContext, response: T) {
   const drive = context.get('drive')(context.env);
@@ -134,7 +138,7 @@ assessmentsRoutes.post('/:id/revert', async (context) => {
 
 assessmentsRoutes.get('/:id/report', async (context) => {
   try {
-    const found = await getReport(context.env, context.req.param('id'), context.get('coach').id);
+    const found = await getReport(context.env, context.req.param('id'), reportViewer(context));
     return context.json(reportResponseSchema.parse(await withDriveStatus(context, found)));
   } catch (caught) {
     return serviceError(context, caught);
@@ -153,8 +157,8 @@ assessmentsRoutes.post('/:id/report/pdf', async (context) => {
     return jsonError(context, 'validation', parsed.error.issues[0]?.message ?? 'レポートの内容を読み取れませんでした。', 400);
   }
   try {
-    // 担当していない子どものレポートはPDFにもさせない。存在と membership の確認はレポート取得と同じ。
-    await getReport(context.env, context.req.param('id'), context.get('coach').id);
+    // 担当していない子どものレポートはPDFにもさせない（管理者は除く）。存在と権限の確認はレポート取得と同じ。
+    await getReport(context.env, context.req.param('id'), reportViewer(context));
   } catch (caught) {
     return serviceError(context, caught);
   }

@@ -1,5 +1,8 @@
 import { activeExerciseKeys, type ExerciseKey } from '../master/exercises';
-import { daysBetween, nextDueDate, todayInJst } from './date';
+import { addDays, addMonthsClamped, daysBetween, nextDueDate, todayInJst } from './date';
+
+/** 次回予定日のこの日数前から「次回が近い」（due）にする（AGENTS.md §2.3）。 */
+export const DUE_SOON_DAYS = 14;
 
 export interface AssessmentProgress {
   status: 'draft' | 'done';
@@ -56,7 +59,7 @@ export function stateOf(
 
   const dueDate = nextDueDate(completed.assessedOn);
   const daysLeft = daysBetween(today, dueDate);
-  if (daysLeft <= 14) {
+  if (daysLeft <= DUE_SOON_DAYS) {
     return {
       key: 'due',
       label: daysLeft < 0 ? `予定日を${-daysLeft}日過ぎています` : `次回まであと${daysLeft}日`,
@@ -66,4 +69,18 @@ export function stateOf(
   }
 
   return { key: 'ok', label: `次回 ${dueDate} 予定`, dueDate, order: 2 };
+}
+
+/**
+ * 今日の時点で「次回が近い・過ぎている」（due）になる、直近の完了回の実施日の上限。
+ * 管理画面の一覧を DB で絞り込むとき、月末の切り詰めを SQL で再現せずに実施日の比較だけで済ませるために使う。
+ * 次回予定日（実施日の3か月後）は実施日が後ろほど遅い（同じこともある）ので、境目の実施日は1つに決まる。
+ */
+export function lastDueAssessedOn(today = todayInJst()): string {
+  const limit = addDays(today, DUE_SOON_DAYS);
+  let candidate = addMonthsClamped(limit, -3);
+  while (nextDueDate(addDays(candidate, 1)) <= limit) {
+    candidate = addDays(candidate, 1);
+  }
+  return candidate;
 }

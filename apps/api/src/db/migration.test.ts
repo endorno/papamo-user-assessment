@@ -16,6 +16,7 @@ describe('D1初期マイグレーション', () => {
       '0004_remove_env_supports.sql',
       '0005_remove_ppi_memo.sql',
       '0006_remove_wants.sql',
+      '0007_admin_audit_logs.sql',
     ]);
 
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
@@ -37,6 +38,17 @@ describe('D1初期マイグレーション', () => {
     expect(childColumns.results.map(({ name }) => name)).toContain('drive_folder_id');
     const coachColumns = await testEnv.DB.prepare('PRAGMA table_info(coaches)').all<{ name: string }>();
     expect(coachColumns.results.map(({ name }) => name)).toEqual(expect.arrayContaining(['drive_folder_id', 'drive_shared_email']));
+
+    const auditColumns = await testEnv.DB.prepare('PRAGMA table_info(admin_audit_logs)').all<{ name: string }>();
+    expect(auditColumns.results.map(({ name }) => name)).toEqual([
+      'id',
+      'child_id',
+      'actor_coach_id',
+      'action',
+      'target_coach_id',
+      'previous_owner_id',
+      'created_at',
+    ]);
 
     const triggers = await testEnv.DB.prepare(`
       SELECT name FROM sqlite_master

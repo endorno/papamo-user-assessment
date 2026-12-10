@@ -47,6 +47,8 @@ export function AppHeader({ breadcrumbs }: { breadcrumbs: Breadcrumb[] }) {
           </ol>
         </nav>
         <div className={styles.account}>
+          {/* 管理者（メニュー構築サイトと同じ人）だけに出す。開けるかどうかは API でも確かめる。 */}
+          {me?.isAdmin ? <GuardedLink className={styles.adminLink} to="/admin">管理</GuardedLink> : null}
           <GuardedLink className={styles.profileLink} to="/me" aria-label="表示名を変更">
             <span className={styles.avatar} aria-hidden="true">{coachInitial(coachName)}</span>
             {coachName ? <span className={styles.coachName}>{coachName}</span> : null}

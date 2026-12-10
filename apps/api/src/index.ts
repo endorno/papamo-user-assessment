@@ -11,6 +11,7 @@ import { coachDriveFolderId, updateCoachDisplayName } from './services/coaches';
 import { childrenRoutes } from './routes/children';
 import { assessmentsRoutes } from './routes/assessments';
 import { devToolsRoutes } from './routes/dev-tools';
+import { adminRoutes } from './routes/admin';
 import { renderReportPdf, type ReportPdfRenderer } from './services/report-pdf';
 import { connectGoogleDrive, driveFolderUrl, type DriveConnector } from './services/google-drive';
 
@@ -41,18 +42,19 @@ export function createApi(
     return context.json(response);
   });
 
-  async function meResponse(env: Env, coach: CoachRecord) {
+  async function meResponse(env: Env, coach: CoachRecord, isAdmin: boolean) {
     const folderId = await coachDriveFolderId(env, coach.id);
     return meResponseSchema.parse({
       id: coach.id,
       email: coach.email,
       displayName: coach.displayName,
       driveFolderUrl: folderId ? driveFolderUrl(folderId) : null,
+      isAdmin,
     });
   }
 
   app.get('/api/me', async (context) => {
-    return context.json(await meResponse(context.env, context.get('coach')));
+    return context.json(await meResponse(context.env, context.get('coach'), context.get('isAdmin')));
   });
 
   app.put('/api/me', async (context) => {
@@ -80,7 +82,7 @@ export function createApi(
         parsed.data.displayName,
       );
       context.set('coach', coach);
-      return context.json(await meResponse(context.env, coach));
+      return context.json(await meResponse(context.env, coach, context.get('isAdmin')));
     } catch (caught) {
       return internalError(context, caught, 'coach.update_display_name', '表示名を保存できませんでした。');
     }
@@ -89,6 +91,7 @@ export function createApi(
   app.route('/api/children', childrenRoutes);
   app.route('/api/assessments', assessmentsRoutes);
   app.route('/api/dev-tools', devToolsRoutes);
+  app.route('/api/admin', adminRoutes);
 
   app.all('/api/*', (context) => {
     return context.json(

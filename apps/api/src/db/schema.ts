@@ -140,3 +140,25 @@ export const reports = sqliteTable(
     ),
   ],
 );
+
+/**
+ * 管理者による担当の付け外しの記録（AGENTS.md §2.2）。管理者がお子さまを見たことは記録しない。
+ * お子さまの名前などは持たず、ID だけを残す。お子さまを削除したら一緒に消える。
+ */
+export const adminAuditLogs = sqliteTable(
+  'admin_audit_logs',
+  {
+    id: text('id').primaryKey(),
+    childId: text('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
+    actorCoachId: text('actor_coach_id').notNull().references(() => coaches.id, { onDelete: 'restrict' }),
+    action: text('action').notNull(),
+    targetCoachId: text('target_coach_id').notNull().references(() => coaches.id, { onDelete: 'restrict' }),
+    // オーナーを移したときの元のオーナー。
+    previousOwnerId: text('previous_owner_id').references(() => coaches.id, { onDelete: 'restrict' }),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    check('admin_audit_logs_action', sql`${table.action} IN ('add_member', 'transfer_owner', 'remove_member')`),
+    index('admin_audit_logs_child_id').on(table.childId, table.createdAt),
+  ],
+);

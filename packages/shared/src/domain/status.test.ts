@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { assessmentProgress, stateOf } from './status';
+import { addDays } from './date';
+import { assessmentProgress, lastDueAssessedOn, stateOf } from './status';
 
 describe('一覧の状態判定', () => {
   it('到達を選んだ種目と、困りごとの入力を数える', () => {
@@ -103,5 +104,20 @@ describe('一覧の状態判定', () => {
     );
 
     expect(result).toMatchObject({ key: 'ok', dueDate: '2026-09-01' });
+  });
+});
+
+describe('「次回が近い」になる実施日の上限', () => {
+  // 月末の切り詰め（11/30 → 2/28）やうるう年をまたいでも、stateOf と同じ判定になることを1日ずつ確かめる。
+  it.each(['2026-05-17', '2026-02-14', '2027-02-14', '2028-02-15', '2026-12-31', '2026-03-03'])('今日が %s のとき', (today) => {
+    const cutoff = lastDueAssessedOn(today);
+    for (let offset = -200; offset <= 0; offset += 1) {
+      const assessedOn = addDays(today, offset);
+      const state = stateOf({
+        archivedAt: null,
+        assessments: [{ status: 'done', assessedOn, unlockExt: false, lv: {}, troubles: [] }],
+      }, today);
+      expect({ assessedOn, due: assessedOn <= cutoff }).toEqual({ assessedOn, due: state?.key === 'due' });
+    }
   });
 });

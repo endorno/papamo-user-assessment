@@ -15,6 +15,7 @@ import {
   type Honorific,
 } from '@papamo/shared';
 import { apiRequest, ApiClientError } from '../api/client';
+import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
 import { ChildFullId, ChildShortId } from '../components/ChildId';
@@ -96,10 +97,13 @@ export function ChildPage() {
   const tabParam = searchParams.get('tab');
   const tab: ChildTabKey = isChildTabKey(tabParam) ? tabParam : 'overview';
   const { session } = useAuth();
+  const { me } = useMe();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [child, setChild] = useState<ChildDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 担当していない管理者には、管理画面のお子さまのページを案内する。
+  const [forbidden, setForbidden] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [childForm, setChildForm] = useState<ChildFormState | null>(null);
@@ -135,6 +139,7 @@ export function ChildPage() {
     void reload()
       .catch((caught) => {
         if (active && !returnToListIfDeleted(caught)) {
+          setForbidden(caught instanceof ApiClientError && caught.code === 'forbidden');
           setLoadError(caught instanceof Error ? caught.message : '読み込みに失敗しました。');
         }
       });
@@ -277,7 +282,9 @@ export function ChildPage() {
         <main className={styles.page}>
           <div className={styles.errorPanel} role="alert">
             <p>{loadError}</p>
-            <button className={styles.secondaryButton} type="button" onClick={() => window.location.reload()}>もう一度読み込む</button>
+            {forbidden && me?.isAdmin && id
+              ? <Link className={styles.secondaryButton} to={`/admin/children/${id}`}>管理画面で見る</Link>
+              : <button className={styles.secondaryButton} type="button" onClick={() => window.location.reload()}>もう一度読み込む</button>}
           </div>
         </main>
       </div>

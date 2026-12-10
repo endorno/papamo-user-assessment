@@ -155,7 +155,7 @@ describe('アセスメントサービス', () => {
 
     expect(completedResult.report.kind).toBe('first');
     expect(completedResult.childId).toBe(child.id);
-    expect(await getReport(testEnv, created.id, coach.id)).toMatchObject({ report: { kind: 'first' } });
+    expect(await getReport(testEnv, created.id, { id: coach.id, isAdmin: false })).toMatchObject({ report: { kind: 'first' } });
     const completed = await getAssessment(testEnv, created.id, coach.id);
     expect(completed.data.copm).toEqual([]);
     const detail = await getChildForCoach(testEnv, child.id, coach.id);
@@ -315,7 +315,7 @@ describe('アセスメントサービス', () => {
     });
 
     expect(edited).toMatchObject({ status: 'done', data: { lv: { post: 10 } }, reported: { data: { lv: { post: 3 } } } });
-    const { report, childId, hasUnreportedChanges } = await getReport(testEnv, assessment.id, coach.id);
+    const { report, childId, hasUnreportedChanges } = await getReport(testEnv, assessment.id, { id: coach.id, isAdmin: false });
     expect(report.levels.find(({ key }) => key === 'post')?.lv).toBe(3);
     expect(childId).toBe(child.id);
     expect(hasUnreportedChanges).toBe(true);
@@ -352,7 +352,7 @@ describe('アセスメントサービス', () => {
     expect(updated.hasUnreportedChanges).toBe(false);
     const after = await getAssessment(testEnv, assessment.id, coach.id);
     expect(after).toMatchObject({ coachId: colleague.id, reported: { data: { lv: { post: 10 } } } });
-    expect((await getReport(testEnv, assessment.id, coach.id)).hasUnreportedChanges).toBe(false);
+    expect((await getReport(testEnv, assessment.id, { id: coach.id, isAdmin: false })).hasUnreportedChanges).toBe(false);
   });
 
   it('レポート作成時の内容に戻すと、未反映の変更がなくなる', async () => {
@@ -375,7 +375,7 @@ describe('アセスメントサービス', () => {
       assessedOn: completed.assessedOn,
       data: { observationNotes: {}, troubles: ['よく物にぶつかる・つまずく'] },
     });
-    expect((await getReport(testEnv, assessment.id, coach.id)).hasUnreportedChanges).toBe(false);
+    expect((await getReport(testEnv, assessment.id, { id: coach.id, isAdmin: false })).hasUnreportedChanges).toBe(false);
   });
 
   it('前の回に未反映の変更が残っている間は、次の回を始められない', async () => {

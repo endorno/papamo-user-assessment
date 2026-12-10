@@ -19,6 +19,9 @@ const ChildPage = lazy(() => import('./pages/ChildPage').then((module) => ({ def
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage').then((module) => ({ default: module.AssessmentPage })));
 const ReportPage = lazy(() => import('./pages/ReportPage').then((module) => ({ default: module.ReportPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
+const AdminChildrenPage = lazy(() => import('./pages/AdminChildrenPage').then((module) => ({ default: module.AdminChildrenPage })));
+const AdminChildPage = lazy(() => import('./pages/AdminChildPage').then((module) => ({ default: module.AdminChildPage })));
+const AdminCoachesPage = lazy(() => import('./pages/AdminCoachesPage').then((module) => ({ default: module.AdminCoachesPage })));
 
 /** セッション切れで中断した画面。再ログイン後にここへ戻す。 */
 const RETURN_TO_KEY = 'papamo:returnTo';
@@ -159,6 +162,13 @@ function OnboardedOnly() {
   return <Outlet />;
 }
 
+/** 管理者（メニュー構築サイトと同じ人）だけが開ける画面。API でも同じ判定をする。 */
+function AdminOnly() {
+  const { me } = useMe();
+  if (!me?.isAdmin) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
+
 export function App() {
   return (
     <SupabaseAuthProvider>
@@ -181,6 +191,11 @@ export function App() {
               <Route path="/children/:id" element={<ChildPage />} />
               <Route path="/assessments/:id" element={<AssessmentPage />} />
               <Route path="/reports/:id" element={<ReportPage />} />
+              <Route element={<AdminOnly />}>
+                <Route path="/admin" element={<AdminChildrenPage />} />
+                <Route path="/admin/coaches" element={<AdminCoachesPage />} />
+                <Route path="/admin/children/:id" element={<AdminChildPage />} />
+              </Route>
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

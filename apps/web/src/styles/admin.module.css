@@ -1,0 +1,875 @@
+/*
+ * 管理画面（/admin）。ボタン・パネルなどの部品は page.module.css を使い、ここには配置だけを書く。
+ * 担当の画面と取り違えないよう、見出しの印は紫（ヘッダーの「管理」と同じ色）にする。
+ */
+
+.adminInner {
+  width: min(1200px, 100%);
+  margin: 0 auto;
+}
+
+.adminEyebrow {
+  display: inline-flex;
+  margin: 0 0 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.pageHead {
+  margin: 4px 0 18px;
+}
+
+.pageHead h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.pageHead p {
+  margin: 6px 0 0;
+  color: var(--mute);
+}
+
+/* --- お子さま／コーチの切り替え --- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.tabs a {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 10px 18px 8px;
+  border-bottom: 3px solid transparent;
+  color: var(--ink2);
+  font-weight: 700;
+  text-decoration: none;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.tabs a:hover {
+  color: var(--violet-ink);
+}
+
+.tabs .tabActive {
+  border-bottom-color: var(--violet);
+  color: var(--violet-ink);
+}
+
+.tabs a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* --- しぼり込み --- */
+
+.filterPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 12px 14px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+
+.coachFilterPanel {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* 列の幅を欄の幅に固定する。指定しないと、選んだコーチの札（名前・メールを折り返さない）の長さで列が広がり、隣の在籍の欄に重なる。 */
+.filterField {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink2);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.filterField input,
+.filterField select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.filterField input:focus-visible,
+.filterField select:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.searchField input {
+  padding-left: 36px;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237e8e88' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E") no-repeat 12px center;
+}
+
+/* 状態ごとの人数つきの切り替え。人数がひと目で分かり、押すとその状態だけになる。 */
+.stateFilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stateFilter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.stateFilter button:hover {
+  border-color: #c4b7e6;
+}
+
+.stateFilter button[aria-pressed='true'] {
+  border-color: var(--violet);
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+.stateFilter button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.stateCount {
+  min-width: 28px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.stateFilter button[aria-pressed='true'] .stateCount {
+  background: var(--card);
+}
+
+.resultBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 36px;
+  margin: 0 0 8px;
+  scroll-margin-top: 80px;
+}
+
+.resultBar p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.loadingText {
+  color: var(--mute);
+  font-weight: 400;
+}
+
+.clearButton {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink2);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clearButton:hover {
+  border-color: var(--ink2);
+}
+
+.clearButton:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* --- 選んだコーチ --- */
+
+.selectedCoach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px solid #c4b7e6;
+  border-radius: var(--r-lg);
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+.selectedCoach p {
+  margin: 0;
+}
+
+.selectedCoachName {
+  font-weight: 700;
+}
+
+.selectedCoachMeta {
+  margin-top: 2px !important;
+  color: var(--ink2);
+  font-size: 0.85rem;
+}
+
+.checkField {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #c4b7e6;
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--violet-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkField input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--violet);
+}
+
+/* --- コーチを探して選ぶ欄 --- */
+
+/* どこに置いても置き場所の幅を超えないよう、中身の長さを最小幅にしない（長い名前・メールは省略記号で切る）。 */
+.combo,
+.comboChip {
+  min-width: 0;
+}
+
+.combo {
+  position: relative;
+}
+
+.combo input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.combo input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.comboPopup {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max(100%, 300px);
+  max-width: min(420px, 90vw);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  box-shadow: 0 10px 30px rgb(30 43 39 / 14%);
+}
+
+.comboPopup[hidden] {
+  display: none;
+}
+
+.comboList {
+  max-height: 320px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.comboList:empty {
+  display: none;
+}
+
+.comboList li {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.comboList li[aria-selected='true'] {
+  background: var(--violet-soft);
+}
+
+.comboOptionName {
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.comboOptionMeta {
+  overflow: hidden;
+  color: var(--mute);
+  font-size: 0.78rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comboNote {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line2);
+  color: var(--mute);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.comboList:empty + .comboNote,
+.comboNote:first-child {
+  border-top: 0;
+}
+
+.comboChip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  padding: 0 4px 0 12px;
+  border: 1px solid #c4b7e6;
+  border-radius: var(--r);
+  background: var(--violet-soft);
+}
+
+.comboChipText {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.comboChipName {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--violet-ink);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comboChipMeta {
+  overflow: hidden;
+  color: var(--ink2);
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comboChip button {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--violet-ink);
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.comboChip button:hover {
+  background: var(--card);
+}
+
+.comboChip button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+}
+
+/* --- お子さま・コーチの表 --- */
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* 条件を変えて読み込んでいる間は、前の一覧を薄くして残す（空にすると画面が跳ねるため）。 */
+.tableWrap[aria-busy='true'] {
+  opacity: 0.55;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: var(--paper);
+  color: var(--ink2);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tbody tr:hover {
+  background: #fafcfb;
+}
+
+.coachesTable {
+  min-width: 680px;
+}
+
+.numberCell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actionCell {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.rowLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--green-ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.rowLink:hover {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.childLink {
+  color: var(--green-ink);
+  font-weight: 700;
+}
+
+.cellSub {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-size: 0.78rem;
+}
+
+.cellMuted {
+  color: var(--mute);
+}
+
+.roleTag,
+.archivedTag,
+.noOwnerTag,
+.inactiveTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.roleTag {
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+.archivedTag {
+  background: var(--line2);
+  color: var(--ink2);
+}
+
+.noOwnerTag {
+  margin-left: 0;
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.inactiveTag {
+  background: var(--orange-soft);
+  color: var(--orange-ink);
+}
+
+/* --- お子さまの詳細 --- */
+
+.coachTable {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.coachTable th,
+.coachTable td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.coachTable th {
+  color: var(--mute);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 役割・日付は短いので折り返さない（狭い列で1文字ずつ折れるのを防ぐ）。 */
+.coachTable td:nth-child(2),
+.coachTable td:nth-child(3) {
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.rowActions button,
+.addCoachForm button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--green-ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rowActions button:hover,
+.addCoachForm button:hover:not(:disabled) {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.rowActions .removeButton {
+  color: var(--red);
+}
+
+.rowActions .removeButton:hover {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+.rowActions button:focus-visible,
+.addCoachForm button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.addCoachForm {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line2);
+}
+
+.addCoachForm label {
+  color: var(--ink2);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+
+.addCoachButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notice {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--orange-soft);
+  color: var(--orange-ink);
+  font-size: 0.86rem;
+}
+
+/* 一覧の上に出す注意（本文と、条件を切り替えるボタン）。 */
+div.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px solid #f0cfae;
+}
+
+div.notice p {
+  flex: 1 1 360px;
+  margin: 0;
+}
+
+div.notice button {
+  min-height: 40px;
+  padding: 4px 14px;
+  border: 1px solid #e3b48a;
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--orange-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+div.notice button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.historyList {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+.historyList li:last-child {
+  border-bottom: 0;
+}
+
+.historyTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.historyList a {
+  color: var(--green-ink);
+  font-weight: 700;
+}
+
+.auditList {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+}
+
+.auditList time {
+  display: block;
+  color: var(--mute);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 900px) {
+  .filterPanel,
+  .coachFilterPanel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* 検索とコーチは全幅にし、在籍・並び（コーチの一覧は表示・並び）を2つ並べる。 */
+  .searchField,
+  .filterPanel > :nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .coachFilterPanel > :nth-child(2) {
+    grid-column: auto;
+  }
+}
+
+/*
+ * スマホ幅では表を1行1枚のカードにする（横にずらして読ませると、名前と状態を同時に見られないため）。
+ * 見出しの代わりに、各欄の前に data-label の項目名を出す。
+ */
+@media (max-width: 720px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    min-width: 0;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table td {
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .table td:first-child {
+    margin-bottom: 4px;
+    font-size: 0.95rem;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label) "：";
+    color: var(--mute);
+    font-size: 0.78rem;
+  }
+
+  .table td[data-label] .cellSub {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .actionCell {
+    margin-top: 6px;
+    text-align: left !important;
+  }
+
+  /* コーチの表は人数を1行に並べて、カードを低くする。 */
+  .coachesTable td.numberCell {
+    display: inline-block;
+    margin-right: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .filterPanel {
+    padding: 12px;
+  }
+
+  /* 状態の切り替えは折り返すと場所を取るので、横に流す。 */
+  .stateFilter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .stateFilter button {
+    flex: 0 0 auto;
+  }
+
+  /* 担当コーチの表を1人1枚のカードにする（4列だと名前と操作が潰れるため）。 */
+  .coachTable thead {
+    display: none;
+  }
+
+  .coachTable tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line2);
+  }
+
+  .coachTable td {
+    padding: 0;
+    border: 0;
+  }
+
+  .coachTable td:first-child,
+  .coachTable td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .coachTable td:last-child .rowActions {
+    justify-content: flex-start;
+    margin-top: 6px;
+  }
+
+  .coachTable td:nth-child(3) {
+    color: var(--mute);
+    font-size: 0.8rem;
+  }
+}

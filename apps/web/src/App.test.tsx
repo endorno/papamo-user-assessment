@@ -15,7 +15,7 @@ vi.mock('./auth/SupabaseAuthProvider', () => ({
 import { HomePage } from './pages/HomePage';
 import { renderWithProviders } from './test-utils';
 
-const profile = { id: 'coach-1', email: 'coach@example.com', displayName: 'さとう', driveFolderUrl: null };
+const profile = { id: 'coach-1', email: 'coach@example.com', displayName: 'さとう', driveFolderUrl: null, isAdmin: false };
 const baseChild = {
   id: 'child-1',
   name: 'そうた',

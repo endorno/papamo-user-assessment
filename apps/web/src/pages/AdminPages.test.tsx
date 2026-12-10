@@ -1,0 +1,385 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const auth = vi.hoisted(() => ({
+  session: { access_token: 'test-token' },
+  loading: false,
+  signOut: vi.fn(),
+  signInWithGoogle: vi.fn(),
+}));
+
+vi.mock('../auth/SupabaseAuthProvider', () => ({ useAuth: () => auth }));
+
+import type { AdminChild, AdminChildDetail, AdminChildrenResponse, AdminCoach, AdminCoachSummary } from '@papamo/shared';
+
+import { AppHeader } from '../components/AppHeader';
+import { pageItems } from '../components/Pagination';
+import { AdminChildPage } from './AdminChildPage';
+import { AdminChildrenPage } from './AdminChildrenPage';
+import { AdminCoachesPage } from './AdminCoachesPage';
+import { renderWithProviders, testCoach } from '../test-utils';
+
+const admin = { ...testCoach, id: 'admin-1', displayName: 'じむきょく', isAdmin: true };
+const recently = new Date().toISOString();
+
+const coaches: AdminCoach[] = [
+  { id: 'admin-1', displayName: 'じむきょく', email: 'office@example.com', lastSeenAt: recently, createdAt: recently },
+  { id: 'coach-a', displayName: 'さとう', email: 'sato@example.com', lastSeenAt: recently, createdAt: recently },
+  { id: 'coach-b', displayName: 'たなか', email: 'tanaka@example.com', lastSeenAt: '2026-01-05T00:00:00.000Z', createdAt: recently },
+  { id: 'coach-c', displayName: null, email: 'new@example.com', lastSeenAt: recently, createdAt: recently },
+];
+
+const CHILD_COUNTS: Record<string, [number, number]> = {
+  'admin-1': [0, 0],
+  'coach-a': [2, 1],
+  'coach-b': [1, 1],
+  'coach-c': [0, 0],
+};
+
+const directory: AdminCoachSummary[] = coaches.map((coach) => ({
+  ...coach,
+  activeChildren: CHILD_COUNTS[coach.id]![0],
+  ownedChildren: CHILD_COUNTS[coach.id]![1],
+}));
+
+const grade = { code: 'e1', name: '小学1年生', ageHint: '6〜7歳', ageGroup: 'sch' as const, graduated: false };
+
+function adminChild(overrides: Partial<AdminChild> & Pick<AdminChild, 'id' | 'name'>): AdminChild {
+  return {
+    honorific: 'kun',
+    gradeCode: 'e1',
+    grade,
+    joinedMonth: '2026-04',
+    archivedAt: null,
+    createdAt: '2026-04-01T00:00:00.000Z',
+    shareCode: 'AAAA-BBBB',
+    ownerShareCode: 'CCCC-DDDD',
+    coaches: [{ coachId: 'coach-a', role: 'owner', linkedAt: '2026-04-01T00:00:00.000Z' }],
+    state: { key: 'first', label: '初回アセスメント未実施', order: 1 },
+    latestCompleted: null,
+    draft: null,
+    ...overrides,
+  };
+}
+
+const children: AdminChild[] = [
+  adminChild({ id: '01K7A3B4C5D6E7F8G9HJKM7K3Q', name: 'はると' }),
+  adminChild({
+    id: '01K7A3B4C5D6E7F8G9HJKMZZ22',
+    name: 'ゆい',
+    honorific: 'chan',
+    shareCode: 'WXYZ-2345',
+    coaches: [
+      { coachId: 'coach-b', role: 'owner', linkedAt: '2026-04-01T00:00:00.000Z' },
+      { coachId: 'coach-a', role: 'member', linkedAt: '2026-05-01T00:00:00.000Z' },
+    ],
+    state: { key: 'ok', label: '次回 2027-01-10 予定', dueDate: '2027-01-10', order: 2 },
+    latestCompleted: { id: 'assessment-9', seqNo: 2, assessedOn: '2026-10-10', coachId: 'coach-b' },
+  }),
+];
+
+function listResponse(list: AdminChild[], overrides: Partial<AdminChildrenResponse> = {}): AdminChildrenResponse {
+  return {
+    children: list,
+    coaches,
+    page: 1,
+    pageSize: 50,
+    total: list.length,
+    counts: { active: 2, archived: 1, states: { draft: 0, due: 0, first: 1, ok: 1 } },
+    ...overrides,
+  };
+}
+
+function response(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** URL ごとに応答を返す fetch。思っていない通信はテストを落とす。 */
+function routeFetch(route: (url: string, init?: RequestInit) => Response | undefined) {
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const routed = route(url, init);
+    if (!routed) throw new Error(`想定していない通信: ${url}`);
+    return routed;
+  });
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
+/** 一覧の通信の URL（/api/admin/children?...）。 */
+function listUrls(mock: ReturnType<typeof routeFetch>) {
+  return mock.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith('/api/admin/children'));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+function rowNames() {
+  return within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0]!.textContent ?? '');
+}
+
+describe('管理画面：すべてのお子さま', () => {
+  it('対応が必要な順の1ページ目を出し、状態ごとの人数で絞り込める', async () => {
+    const fetchMock = routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url.startsWith('/api/admin/children')) return response(listResponse(url.includes('state=ok') ? [children[1]!] : children));
+      return undefined;
+    });
+    renderWithProviders(<AdminChildrenPage />, { route: '/admin', me: admin });
+
+    await screen.findByRole('table');
+    expect(rowNames()).toEqual([expect.stringContaining('はると'), expect.stringContaining('ゆい')]);
+    expect(screen.getByText('2名中 1〜2名')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ゆいちゃん' })).toHaveAttribute('href', '/admin/children/01K7A3B4C5D6E7F8G9HJKMZZ22');
+    // オーナーのたなかコーチは60日以上使っていないので、行にも印を付ける。
+    expect(screen.getByRole('link', { name: 'ゆいちゃん' }).closest('tr')).toHaveTextContent('たなかコーチ60日以上利用なし');
+    expect(listUrls(fetchMock)).toEqual(['/api/admin/children']);
+
+    const states = screen.getByRole('group', { name: '状態で絞り込む' });
+    expect(within(states).getByRole('button', { name: /すべて/ })).toHaveTextContent('2');
+    fireEvent.click(within(states).getByRole('button', { name: /予定どおり/ }));
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?state=ok'));
+    await waitFor(() => expect(rowNames()).toEqual([expect.stringContaining('ゆい')]));
+    expect(within(states).getByRole('button', { name: /予定どおり/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // アーカイブ中には状態が無いので、在籍を切り替えると状態の絞り込みを外して隠す。
+    fireEvent.change(screen.getByLabelText('在籍'), { target: { value: 'archived' } });
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?scope=archived&state=ok'));
+    expect(screen.queryByRole('group', { name: '状態で絞り込む' })).not.toBeInTheDocument();
+  });
+
+  it('打ち終わってから探し、条件を変えると1ページ目に戻す', async () => {
+    const fetchMock = routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url.startsWith('/api/admin/children')) {
+        const page = Number(new URL(url, 'https://example.com').searchParams.get('page') ?? '1');
+        return response(listResponse(children, { total: 120, page }));
+      }
+      return undefined;
+    });
+    renderWithProviders(<AdminChildrenPage />, { route: '/admin', me: admin });
+
+    const pages = await screen.findByRole('navigation', { name: 'お子さまの一覧のページ' });
+    expect(screen.getByText('120名中 1〜50名')).toBeInTheDocument();
+    expect(within(pages).getByRole('button', { name: '1ページ目' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(within(pages).getByRole('button', { name: '次へ' }));
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?page=2'));
+    expect(await screen.findByText('120名中 51〜100名')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('探す'), { target: { value: 'wxyz' } });
+    fireEvent.change(screen.getByLabelText('探す'), { target: { value: 'wxyz2345 ' } });
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?q=wxyz2345'));
+    // 打っている途中の文字では問い合わせない。
+    expect(listUrls(fetchMock)).not.toContain('/api/admin/children?q=wxyz');
+    expect(screen.getByLabelText('探す')).toHaveValue('wxyz2345 ');
+
+    fireEvent.click(screen.getByRole('button', { name: '条件をすべて外す' }));
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children'));
+    expect(screen.getByLabelText('探す')).toHaveValue('');
+  });
+
+  it('コーチを名前で探して絞り込み、そのコーチの担当の人数とオーナーだけの絞り込みを出す', async () => {
+    const fetchMock = routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url.startsWith('/api/admin/children')) return response(listResponse(url.includes('coach=') ? [children[1]!] : children));
+      return undefined;
+    });
+    renderWithProviders(<AdminChildrenPage />, { route: '/admin', me: admin });
+    await screen.findByRole('table');
+
+    const picker = screen.getByRole('combobox', { name: 'コーチ' });
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: 'new@' } });
+    // 表示名が無く担当もいないコーチは候補に出さない。
+    expect(screen.getByText('当てはまるコーチがいません。')).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: 'たなか' } });
+    fireEvent.click(screen.getByRole('option', { name: /たなかコーチ/ }));
+
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?coach=coach-b'));
+    expect(screen.getByText('たなかコーチの担当')).toBeInTheDocument();
+    expect(screen.getByText('在籍中の担当 1名（うちオーナー 1名）・')).toBeInTheDocument();
+    await waitFor(() => expect(rowNames()).toEqual([expect.stringContaining('ゆい')]));
+    expect(rowNames()[0]).toContain('オーナー');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'オーナーのお子さまだけ' }));
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?coach=coach-b&role=owner'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'たなかコーチの選択を外す' }));
+    await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children'));
+    expect(screen.getByRole('combobox', { name: 'コーチ' })).toHaveFocus();
+  });
+
+  it('ヘッダーの「管理」は管理者にだけ出す', () => {
+    renderWithProviders(<AppHeader breadcrumbs={[{ label: '担当の子ども' }]} />, { me: admin });
+    expect(screen.getByRole('link', { name: '管理' })).toHaveAttribute('href', '/admin');
+    cleanup();
+    renderWithProviders(<AppHeader breadcrumbs={[{ label: '担当の子ども' }]} />);
+    expect(screen.queryByRole('link', { name: '管理' })).not.toBeInTheDocument();
+  });
+
+  it('ページ番号は前後と両端だけを出し、間を「…」でつなぐ', () => {
+    expect(pageItems(1, 1)).toEqual([1]);
+    expect(pageItems(1, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(pageItems(1, 20)).toEqual([1, 2, 'gap', 20]);
+    expect(pageItems(3, 20)).toEqual([1, 2, 3, 4, 'gap', 20]);
+    expect(pageItems(6, 20)).toEqual([1, 'gap', 5, 6, 7, 'gap', 20]);
+    expect(pageItems(20, 200)).toEqual([1, 'gap', 19, 20, 21, 'gap', 200]);
+  });
+});
+
+describe('管理画面：コーチ', () => {
+  const many: AdminCoachSummary[] = [
+    ...directory,
+    ...Array.from({ length: 60 }, (_, index) => ({
+      id: `extra-${index}`,
+      displayName: `ほか${String(index).padStart(2, '0')}`,
+      email: `extra${index}@example.com`,
+      lastSeenAt: recently,
+      createdAt: recently,
+      activeChildren: 0,
+      ownedChildren: 0,
+    })),
+  ];
+
+  it('連絡がつかないかもしれないオーナーを知らせ、絞り込み・ページ分けして担当のお子さまへ案内する', async () => {
+    routeFetch((url) => (url === '/api/admin/coaches' ? response({ coaches: many }) : undefined));
+    renderWithProviders(<AdminCoachesPage />, { route: '/admin/coaches', path: '/admin/coaches', me: admin });
+
+    expect(await screen.findByText('64名中 1〜50名')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'コーチ' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'コーチの一覧のページ' })).getByRole('button', { name: '次へ' }));
+    expect(await screen.findByText('64名中 51〜64名')).toBeInTheDocument();
+
+    const notice = screen.getByText(/1名が在籍中のお子さまのオーナーです/).parentElement!;
+    fireEvent.click(within(notice).getByRole('button', { name: '該当するコーチを表示' }));
+    expect(await screen.findByText('1名中 1〜1名')).toBeInTheDocument();
+    expect(rowNames()).toEqual([expect.stringContaining('たなかコーチ')]);
+    expect(screen.getByRole('link', { name: /担当のお子さま\s?（たなかコーチ）/ })).toHaveAttribute('href', '/admin?coach=coach-b');
+
+    fireEvent.change(screen.getByLabelText('表示'), { target: { value: 'all' } });
+    fireEvent.change(screen.getByLabelText('探す'), { target: { value: 'SATO@' } });
+    expect(rowNames()).toEqual([expect.stringContaining('さとうコーチ')]);
+    fireEvent.change(screen.getByLabelText('探す'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('表示'), { target: { value: 'unregistered' } });
+    expect(rowNames()).toEqual([expect.stringContaining('new@example.com')]);
+  });
+});
+
+const detail: AdminChildDetail = {
+  ...children[1]!,
+  gender: 'girl',
+  extUnlocked: false,
+  createdBy: 'coach-b',
+  driveFolderUrl: null,
+  assessments: [
+    { id: 'assessment-9', seqNo: 2, status: 'done', assessedOn: '2026-10-10', coachId: 'coach-b', completedAt: recently, reportAvailable: true, hasUnreportedChanges: false },
+  ],
+  auditLogs: [
+    { id: 'log-1', action: 'transfer_owner', actorCoachId: 'admin-1', targetCoachId: 'coach-b', previousOwnerId: 'coach-a', createdAt: '2026-11-01T03:00:00.000Z' },
+  ],
+};
+
+describe('管理画面：お子さまの詳細', () => {
+  function renderDetail() {
+    return renderWithProviders(<AdminChildPage />, { route: `/admin/children/${detail.id}`, path: '/admin/children/:id', me: admin });
+  }
+
+  // 詳細の応答には関わったコーチだけが載る（担当にする候補はコーチの一覧から引く）。
+  const related = coaches.filter((coach) => coach.id === 'coach-a' || coach.id === 'coach-b' || coach.id === 'admin-1');
+
+  it('共有コード・担当・履歴・操作の記録を見せ、レポートは閲覧の導線だけを置く', async () => {
+    routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url === `/api/admin/children/${detail.id}`) return response({ child: detail, coaches: related });
+      return undefined;
+    });
+    renderDetail();
+
+    expect(await screen.findByRole('heading', { name: 'ゆいちゃん' })).toBeInTheDocument();
+    const share = screen.getByRole('region', { name: '共有コード' });
+    expect(share).toHaveTextContent('WXYZ-2345');
+    expect(share).toHaveTextContent('CCCC-DDDD');
+    expect(screen.getByRole('region', { name: '担当しているコーチ' })).toHaveTextContent('60日以上このツールを使っていません');
+    expect(within(screen.getByRole('region', { name: 'アセスメントの履歴' })).getByRole('link', { name: 'レポート' }))
+      .toHaveAttribute('href', '/reports/assessment-9');
+    expect(screen.getByRole('region', { name: '管理者による操作の記録' }))
+      .toHaveTextContent('たなかコーチをオーナーにしました（元のオーナー：さとうコーチ）');
+    // 担当していない管理者には子どもページを出さず、自分を担当に追加する導線を出す。
+    expect(screen.queryByRole('link', { name: '子どもページを開く' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '自分を担当に追加' })).toBeInTheDocument();
+    // 表示名を登録していないコーチと、すでに担当しているコーチは選べない。
+    const picker = screen.getByRole('combobox', { name: 'ほかのコーチを担当にする' });
+    fireEvent.focus(picker);
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.getByRole('option')).toHaveTextContent('じむきょくコーチ');
+    fireEvent.change(picker, { target: { value: 'new@' } });
+    expect(screen.getByText('当てはまるコーチがいません。')).toBeInTheDocument();
+  });
+
+  it('コーチを探して選び、確認してから担当に追加する', async () => {
+    const added: AdminChildDetail = {
+      ...detail,
+      coaches: [...detail.coaches, { coachId: 'admin-1', role: 'member', linkedAt: recently }],
+    };
+    const fetchMock = routeFetch((url, init) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url === `/api/admin/children/${detail.id}`) return response({ child: detail, coaches: related });
+      if (url === `/api/admin/children/${detail.id}/members` && init?.method === 'POST') return response({ child: added, coaches: related });
+      return undefined;
+    });
+    renderDetail();
+
+    const picker = await screen.findByRole('combobox', { name: 'ほかのコーチを担当にする' });
+    const addButton = screen.getByRole('button', { name: '担当（メンバー）に追加' });
+    expect(addButton).toBeDisabled();
+    fireEvent.focus(picker);
+    fireEvent.change(picker, { target: { value: 'じむ' } });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    expect(screen.getByRole('group', { name: 'ほかのコーチを担当にする' })).toHaveTextContent('じむきょくコーチ');
+
+    fireEvent.click(addButton);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('自分をゆいちゃんの担当に追加しますか？');
+    fireEvent.click(within(dialog).getByRole('button', { name: '担当に追加する' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/members')
+      && (init as RequestInit | undefined)?.body === JSON.stringify({ coachId: 'admin-1' }))).toBe(true));
+    expect(await screen.findByRole('link', { name: '子どもページを開く' })).toHaveAttribute('href', `/children/${detail.id}`);
+  });
+
+  it('確認してからオーナーを移し、結果を描き直す', async () => {
+    const transferred: AdminChildDetail = {
+      ...detail,
+      coaches: [
+        { coachId: 'coach-a', role: 'owner', linkedAt: '2026-05-01T00:00:00.000Z' },
+        { coachId: 'coach-b', role: 'member', linkedAt: '2026-04-01T00:00:00.000Z' },
+      ],
+    };
+    const fetchMock = routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url === `/api/admin/children/${detail.id}`) return response({ child: detail, coaches: related });
+      if (url === `/api/admin/children/${detail.id}/owner`) return response({ child: transferred, coaches: related });
+      return undefined;
+    });
+    renderDetail();
+
+    const coachesPanel = await screen.findByRole('region', { name: '担当しているコーチ' });
+    const satoRow = within(coachesPanel).getByText('さとうコーチ').closest('tr')!;
+    fireEvent.click(within(satoRow).getByRole('button', { name: 'オーナーにする' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('いまのオーナー（たなかコーチ）は担当メンバーになります');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'オーナーにする' }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url) === `/api/admin/children/${detail.id}/owner`);
+      expect(call?.[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ coachId: 'coach-a' }) });
+    });
+    await waitFor(() => {
+      const row = within(coachesPanel).getByText('さとうコーチ').closest('tr')!;
+      expect(row).toHaveTextContent('オーナー');
+      expect(within(row).queryByRole('button', { name: 'オーナーにする' })).not.toBeInTheDocument();
+    });
+  });
+});

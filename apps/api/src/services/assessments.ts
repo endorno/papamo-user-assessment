@@ -578,12 +578,19 @@ export async function completeAssessment(env: Env, assessmentId: string, coach: 
     ...(unlockExt && !child.extUnlocked ? [childUpdate] : []),
   ]);
   if (affectedRows(results[0]) !== 1) throw concurrentUpdateError();
-  return { report, childId: assessment.childId, assessmentId: assessment.id, hasUnreportedChanges: false, readOnly: false };
+  return { report, childId: assessment.childId, assessmentId: assessment.id, hasUnreportedChanges: false, readOnly: false, access: 'member' as const };
 }
 
-export async function getReport(env: Env, assessmentId: string, coachId: string) {
+/** レポートを見る人。管理者は担当していないお子さまのレポートも見られる（閲覧だけ。AGENTS.md §2.2）。 */
+export interface ReportViewer {
+  id: string;
+  isAdmin: boolean;
+}
+
+export async function getReport(env: Env, assessmentId: string, viewer: ReportViewer) {
   const assessment = await assessmentOrThrow(env, assessmentId);
-  if (!(await membership(env, assessment.childId, coachId))) throw new AssessmentServiceError('forbidden', 'このレポートを閲覧する権限がありません。');
+  const linked = Boolean(await membership(env, assessment.childId, viewer.id));
+  if (!linked && !viewer.isAdmin) throw new AssessmentServiceError('forbidden', 'このレポートを閲覧する権限がありません。');
   const report = await dbFor(env).select({
     content: reports.content,
     assessmentInput: reports.assessmentInput,
@@ -598,7 +605,9 @@ export async function getReport(env: Env, assessmentId: string, coachId: string)
     childId: assessment.childId,
     assessmentId: assessment.id,
     hasUnreportedChanges: hasUnreportedChanges(assessment, report.assessmentInput),
-    readOnly: Boolean(child.archivedAt) || await hasLaterAssessment(env, assessment),
+    // 担当していない管理者は入力を直せない（直すときは管理画面で自分を担当に追加する）。
+    readOnly: !linked || Boolean(child.archivedAt) || await hasLaterAssessment(env, assessment),
+    access: linked ? 'member' as const : 'admin' as const,
   };
 }
 

@@ -36,6 +36,8 @@ export const meResponseSchema = z.object({
   displayName: displayNameSchema.nullable(),
   /** Googleドライブの自分のフォルダ。オーナーのお子さまのレポートを初めて保存するまでは null。 */
   driveFolderUrl: z.string().url().nullable(),
+  /** 管理者（/admin で全お子さまを見られる）か。メニュー構築サイトの管理者と同じ人（AGENTS.md §2.1）。 */
+  isAdmin: z.boolean(),
 });
 
 export type MeResponse = z.infer<typeof meResponseSchema>;

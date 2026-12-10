@@ -176,6 +176,8 @@ export function ReportPage() {
   const [childId, setChildId] = useState<string | null>(null);
   const [hasUnreportedChanges, setHasUnreportedChanges] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
+  // 担当していない管理者は閲覧だけ（入力の修正・Googleドライブへの保存はしない）。
+  const [viewingAsAdmin, setViewingAsAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creatingPdf, setCreatingPdf] = useState<ReportAudience | null>(null);
   const [drive, setDrive] = useState<ReportDrive | null>(null);
@@ -196,7 +198,11 @@ export function ReportPage() {
         setChildId(parsed.data.childId);
         setHasUnreportedChanges(parsed.data.hasUnreportedChanges);
         setReadOnly(parsed.data.readOnly);
-        setDrive(parsed.data.drive);
+        const asAdmin = parsed.data.access === 'admin';
+        setViewingAsAdmin(asAdmin);
+        // 管理者の閲覧では Drive への自動保存を始めず、保存状態も出さない（保存は担当のコーチが開いたときに行う）。
+        // コーチ向けPDFは Drive の代わりにダウンロードで見る。
+        setDrive(asAdmin ? null : parsed.data.drive);
       })
       .catch((caught) => setError(caught instanceof Error ? caught.message : '読み込みに失敗しました。'));
   }, [id, session]);
@@ -279,9 +285,15 @@ export function ReportPage() {
   // 次の3か月の目標を先にし、それぞれ重要度順に並べる。コーチ向けの目標の番号もこの順。
   const copmByImportance = goalsByImportance(report.copm);
 
+  // 管理者の閲覧では、戻り先を管理画面のお子さまのページにする（子どもページは担当していないと開けない）。
+  const childPagePath = childId ? (viewingAsAdmin ? `/admin/children/${childId}` : `/children/${childId}`) : null;
+  const breadcrumbs = viewingAsAdmin
+    ? [{ label: '管理', to: '/admin' }, { label: childName, ...(childPagePath ? { to: childPagePath } : {}) }, { label: `第${report.header.seqNo}回レポート` }]
+    : [{ label: '担当の子ども', to: '/' }, { label: childName, ...(childPagePath ? { to: childPagePath } : {}) }, { label: `第${report.header.seqNo}回レポート` }];
+
   return (
     <div className={styles.pageFrame}>
-      <AppHeader breadcrumbs={[{ label: '担当の子ども', to: '/' }, { label: childName, ...(childId ? { to: `/children/${childId}` } : {}) }, { label: `第${report.header.seqNo}回レポート` }]} />
+      <AppHeader breadcrumbs={breadcrumbs} />
       <main className={`${styles.page} ${styles.reportPage}`} ref={documentRef}>
         <div className={styles.reportWrap}>
           <div className={styles.reportActions} data-print-hidden>
@@ -293,7 +305,7 @@ export function ReportPage() {
             </div>
             <div>
               {/* 一覧へはロゴとパンくずで戻れる。子どもページはスマホでパンくずが隠れるため、ボタンでも置く。 */}
-              {childId ? <Link className={styles.secondaryButton} to={`/children/${childId}`}>{childName}のページへ</Link> : null}
+              {childPagePath ? <Link className={styles.secondaryButton} to={childPagePath}>{childName}のページへ</Link> : null}
               {/* 出力後に間違いに気づいたとき、子どもページを経由せず直せるようにする。直せない回では出さない。 */}
               {readOnly ? null : <Link className={styles.secondaryButton} to={`/assessments/${id}`}>入力を修正する</Link>}
               <button className={styles.primaryButton} type="button" onClick={() => void downloadPdf('parent')} disabled={creatingPdf !== null} aria-busy={creatingPdf === 'parent'}>
@@ -310,13 +322,19 @@ export function ReportPage() {
             </div>
           </div>
           {currentDrive ? <DriveStatus drive={currentDrive} task={driveTask} onRetry={saveToDrive} /> : null}
+          {viewingAsAdmin ? (
+            <div className={styles.adminViewNotice} role="status" data-print-hidden>
+              <strong>管理者として閲覧しています</strong>
+              <p>担当していないため、入力の修正とGoogleドライブへの保存はできません。直すときは、管理画面で自分を担当に追加してください。</p>
+            </div>
+          ) : null}
           {hasUnreportedChanges ? (
             <div className={styles.unreportedNotice} role="status" data-print-hidden>
               <div>
                 <strong>このレポートを作ったあとに、入力が変更されています</strong>
                 <p>変更はまだこのレポートに反映されていません。反映するには、入力画面で「レポートを更新」を押してください。</p>
               </div>
-              <Link className={styles.secondaryButton} to={`/assessments/${id}`}>入力画面を開く</Link>
+              {viewingAsAdmin ? null : <Link className={styles.secondaryButton} to={`/assessments/${id}`}>入力画面を開く</Link>}
             </div>
           ) : null}
 

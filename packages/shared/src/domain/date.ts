@@ -42,6 +42,12 @@ export function addMonthsClamped(date: string, months: number): string {
   return formatDate(targetYear, targetMonth, Math.min(day, lastDay));
 }
 
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = dateParts(date);
+  const value = new Date(Date.UTC(year, month - 1, day + days));
+  return formatDate(value.getUTCFullYear(), value.getUTCMonth() + 1, value.getUTCDate());
+}
+
 export function daysBetween(from: string, to: string): number {
   const [fromYear, fromMonth, fromDay] = dateParts(from);
   const [toYear, toMonth, toDay] = dateParts(to);

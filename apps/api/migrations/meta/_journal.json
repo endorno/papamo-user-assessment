@@ -50,6 +50,13 @@
       "when": 1792587018666,
       "tag": "0006_remove_wants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796826688842,
+      "tag": "0007_admin_audit_logs",
+      "breakpoints": true
     }
   ]
 }

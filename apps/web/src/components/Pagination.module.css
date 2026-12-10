@@ -1,0 +1,82 @@
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 4px;
+}
+
+.pages {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step,
+.pages button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.step:hover:not(:disabled),
+.pages button:hover:not([aria-current='page']) {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
+.pages button[aria-current='page'] {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+  cursor: default;
+}
+
+.step:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.step:focus-visible,
+.pages button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.gap {
+  min-width: 20px;
+  align-self: center;
+  color: var(--mute);
+  text-align: center;
+}
+
+.compact {
+  display: none;
+  padding: 0 8px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* スマホ幅では番号の列が折り返して読みにくいので、いまのページだけを出す。 */
+@media (max-width: 560px) {
+  .pages {
+    display: none;
+  }
+
+  .compact {
+    display: inline;
+  }
+}

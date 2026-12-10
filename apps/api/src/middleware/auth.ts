@@ -3,6 +3,7 @@ import { createMiddleware } from 'hono/factory';
 
 import { internalError, jsonError } from '../http/errors';
 import type { AppVariables, Env } from '../env';
+import { isAdminCoach } from '../services/admin-access';
 import { upsertCoach } from '../services/coaches';
 
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -87,6 +88,8 @@ export function createAuthMiddleware(tokenVerifier: TokenVerifier = verifyToken)
 
     context.set('token', payload);
     context.set('coach', coach);
+    // メールはトークンのもの（Google ログインで確かめ済み）。新規登録は Supabase 側で無効なので、なりすましは考えない。
+    context.set('isAdmin', isAdminCoach(context.env, coach));
     await next();
   });
 }

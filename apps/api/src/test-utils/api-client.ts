@@ -23,16 +23,20 @@ export interface TestClient {
   token: string;
   coachId: string;
   email: string;
+  /** このクライアントのリクエストに渡す環境。管理者のクライアントだけ許可リストに自分のメールを入れる。 */
+  env: Env;
 }
 
 // .dev.vars に本物の鍵を置いた開発機でも、テストから Googleドライブへ書き込まないよう既定では切っておく。
 const driveDisabled: DriveConnector = () => null;
 
 export async function createTestClient(
-  options: { renderPdf?: ReportPdfRenderer; drive?: DriveConnector } = {},
+  { admin = false, ...options }: { renderPdf?: ReportPdfRenderer; drive?: DriveConnector; admin?: boolean } = {},
 ): Promise<TestClient> {
   const coachId = crypto.randomUUID();
   const email = `${coachId}@example.com`;
+  // 管理者はメールの許可リストで決まる（services/admin-access.ts）。大文字で入れて、大文字・小文字を問わないことも確かめる。
+  const clientEnv: Env = admin ? { ...testEnv, ADMIN_USER_EMAILS: `other@example.com, ${email.toUpperCase()}` } : testEnv;
   const { privateKey, publicKey } = await generateKeyPair('ES256');
   const token = await new SignJWT({ email })
     .setProtectedHeader({ alg: 'ES256' })
@@ -48,7 +52,7 @@ export async function createTestClient(
     });
     return result.payload;
   });
-  return { api: createApi(auth, { drive: driveDisabled, ...options }), token, coachId, email };
+  return { api: createApi(auth, { drive: driveDisabled, ...options }), token, coachId, email, env: clientEnv };
 }
 
 /** executionContext は waitUntil で応答の後まで続く処理を確かめるときに渡す（cloudflare:test の createExecutionContext）。 */
@@ -56,7 +60,7 @@ export function request(client: TestClient, path: string, init: RequestInit = {}
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${client.token}`);
   if (init.body) headers.set('Content-Type', 'application/json');
-  return client.api.fetch(new Request(`https://example.com/api${path}`, { ...init, headers }), testEnv, executionContext);
+  return client.api.fetch(new Request(`https://example.com/api${path}`, { ...init, headers }), client.env, executionContext);
 }
 
 export async function onboard(client: TestClient, displayName = 'テストコーチ') {

@@ -2524,6 +2524,23 @@
   font-size: 0.84rem;
 }
 
+/* 担当していない管理者がレポートを見ているときの案内。管理画面の色（紫）にそろえる。 */
+.adminViewNotice {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #c4b7e6;
+  border-radius: var(--r);
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+.adminViewNotice p {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
 .unreportedSections {
   display: flex;
   flex-wrap: wrap;

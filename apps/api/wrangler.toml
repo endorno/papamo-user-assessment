@@ -40,6 +40,9 @@ NON_PRODUCTION_TOOLS_ENABLED = "false"
 # レポートPDFの保存先（共有ドライブ内のフォルダ）。サービスアカウントの鍵 GOOGLE_SERVICE_ACCOUNT_KEY は Secret で入れる。
 # 鍵の無い環境（ローカル）では保存しない。
 DRIVE_ROOT_FOLDER_ID = "1JmKflTCBP00vSpz3vClqaud1ObPy9KGz"
+# 管理者（/admin で全お子さまを見られ、担当を付け外しできる）。メニュー構築サイト（lesson-admin）の
+# wrangler.jsonc の ADMIN_USER_EMAILS と同じ値にする。管理者を足すときは両方のリポジトリを直す（AGENTS.md §2.1）。
+ADMIN_USER_EMAILS = "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net"
 
 [env.staging]
 name = "papamo-user-assessment-staging"
@@ -68,6 +71,8 @@ REPORT_GENERATOR = "rule_v1"
 APP_ENV = "staging"
 NON_PRODUCTION_TOOLS_ENABLED = "true"
 DRIVE_ROOT_FOLDER_ID = "1JmKflTCBP00vSpz3vClqaud1ObPy9KGz"
+# lesson-admin の env.staging.vars.ADMIN_USER_EMAILS と同じ値。
+ADMIN_USER_EMAILS = "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,dev-admin@local.test"
 
 [observability]
 enabled = true

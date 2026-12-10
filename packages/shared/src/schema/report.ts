@@ -193,6 +193,11 @@ export const reportResponseSchema = z.object({
   readOnly: z.boolean(),
   /** Googleドライブへの保存を設定していない環境（ローカルなど）では null。 */
   drive: reportDriveSchema.nullable(),
+  /**
+   * 見ている人の立場。member＝担当しているコーチ、admin＝担当していない管理者（閲覧だけ。readOnly も true）。
+   * 管理者でも担当していれば member。
+   */
+  access: z.enum(['member', 'admin']),
 });
 
 // 画面に表示したレポートをそのままPDFにするため、DOMとCSSを1つにしたHTMLを受け取る。

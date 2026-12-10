@@ -1,4 +1,6 @@
 -- 非本番環境専用。子ども関連データを全削除し、背景コーチを作り直す。
+-- 管理者の操作記録は背景コーチを指すことがあるため、コーチより先に消す。
+DELETE FROM admin_audit_logs;
 DELETE FROM reports;
 -- prev_assessment_id は RESTRICT。回どうしの参照を先に切ってからまとめて消す。
 UPDATE assessments SET prev_assessment_id = NULL;
