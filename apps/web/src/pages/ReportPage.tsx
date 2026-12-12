@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router';
 
 import {
   REPORT_DISCLAIMER,
+  REPORT_TITLE,
   RISK_DISCLAIMER,
   goalsByImportance,
   isNextCopmGoal,
@@ -104,6 +105,22 @@ function SearchIcon() {
       <circle cx="10.5" cy="10.5" r="6.5" />
       <path d="m15.5 15.5 5 5" />
     </svg>
+  );
+}
+
+/** 保護者向けレポートの名前の帯（1ページ目の先頭）。名前は shared の REPORT_TITLE が正。 */
+function ReportTitleBand() {
+  return (
+    <div className={styles.reportTitleBand}>
+      <span className={styles.reportTitleIcon} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 21v-9" />
+          <path d="M12 12c0-3.5-2.4-6-6.5-6 0 3.8 2.5 6 6.5 6Z" />
+          <path d="M12 14c0-3.2 2.2-5.5 6-5.5 0 3.5-2.3 5.5-6 5.5Z" />
+        </svg>
+      </span>
+      <p className={styles.reportTitleName}>{REPORT_TITLE}</p>
+    </div>
   );
 }
 
@@ -370,6 +387,7 @@ export function ReportPage() {
           <section className={`sheet ${styles.parentSheet}`} aria-label="レポート1ページ目">
             <SheetTab page={1} />
             <div className={styles.sheetCard} data-page-body>
+              <ReportTitleBand />
               <header className={styles.reportSheetHeader} data-page-header>
                 <div>
                   <h1>{childName}のスコア<ContinuedMark /></h1>

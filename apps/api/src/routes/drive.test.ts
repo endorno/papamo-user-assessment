@@ -121,7 +121,7 @@ describe('Googleドライブへのレポート保存', () => {
     // 他の台帳と突き合わせやすいよう、フォルダ名とファイル名の先頭に会員番号を置く。
     expect(childFolder?.name).toBe('CR12345678_れんちゃん');
     const files = drive.live(childFolder!.id, 'pdf');
-    const title = 'CR12345678_育ちマップ_れんちゃん_第1回';
+    const title = 'CR12345678_のびしろ発見レポート_れんちゃん_第1回';
     expect(files.map((file) => file.name).sort()).toEqual([`${title}.pdf`, `${title}_コーチ用.pdf`]);
     // 紙面は1回だけ送り、保護者向けはコーチ用の紙面を除いたページを、文書名をそれぞれの名前にして書き出す。
     expect(new TextDecoder().decode(drive.items.get(idFromUrl(saved.coachFileUrl)!)!.content)).toBe(`all|${title}_コーチ用|${COACH_HTML}`);
@@ -178,7 +178,7 @@ describe('Googleドライブへのレポート保存', () => {
     const folderId = idFromUrl(resaved.folderUrl)!;
     expect(drive.items.get(folderId)?.name).toBe('CR24680000_そらちゃん');
     expect(drive.live(folderId, 'pdf').map((file) => file.name).sort())
-      .toEqual(['CR24680000_育ちマップ_そらちゃん_第1回.pdf', 'CR24680000_育ちマップ_そらちゃん_第1回_コーチ用.pdf']);
+      .toEqual(['CR24680000_のびしろ発見レポート_そらちゃん_第1回.pdf', 'CR24680000_のびしろ発見レポート_そらちゃん_第1回_コーチ用.pdf']);
   });
 
   it('会員番号を入れる前のフォルダは名前もPDFも変えずに残し、次の保存から新しいフォルダに作る', async () => {
@@ -191,7 +191,7 @@ describe('Googleドライブへのレポート保存', () => {
     // 会員番号を入れる前の名前のフォルダとPDFにし、マイグレーション 0009 と同じくお子さまのフォルダの記録を外す。
     const legacyFolderId = idFromUrl(first.folderUrl)!;
     drive.items.get(legacyFolderId)!.name = 'みなちゃん_7K3Q';
-    for (const file of drive.live(legacyFolderId, 'pdf')) file.name = file.name.replace('CR13572468_育ちマップ_みなちゃん', '育ちマップ_みなちゃん_7K3Q');
+    for (const file of drive.live(legacyFolderId, 'pdf')) file.name = file.name.replace('CR13572468_のびしろ発見レポート_みなちゃん', 'のびしろ発見レポート_みなちゃん_7K3Q');
     const legacyFiles = drive.live(legacyFolderId, 'pdf').map((file) => ({ ...file }));
     await testEnv.DB.prepare('UPDATE children SET drive_folder_id = NULL WHERE id = ?').bind(child.id).run();
 
@@ -206,7 +206,7 @@ describe('Googleドライブへのレポート保存', () => {
     expect(newFolderId).not.toBe(legacyFolderId);
     expect(drive.items.get(newFolderId)).toMatchObject({ name: 'CR13572468_みなちゃん', parents: drive.items.get(legacyFolderId)!.parents });
     expect(drive.live(newFolderId, 'pdf').map((file) => file.name).sort())
-      .toEqual(['CR13572468_育ちマップ_みなちゃん_第1回.pdf', 'CR13572468_育ちマップ_みなちゃん_第1回_コーチ用.pdf']);
+      .toEqual(['CR13572468_のびしろ発見レポート_みなちゃん_第1回.pdf', 'CR13572468_のびしろ発見レポート_みなちゃん_第1回_コーチ用.pdf']);
     expect(resaved.coachFileUrl).not.toBe(first.coachFileUrl);
     // 元のフォルダは名前も中身もそのまま。
     expect(drive.items.get(legacyFolderId)?.name).toBe('みなちゃん_7K3Q');

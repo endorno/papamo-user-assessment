@@ -1,3 +1,4 @@
+import { REPORT_TITLE } from '../master/report-copy';
 import type { Honorific } from '../schema/assessment';
 
 const HONORIFIC_LABELS: Record<Honorific, string> = {
@@ -21,6 +22,6 @@ export function reportFileTitle(
   report: { memberNumber: string; childName: string; honorific: Honorific; seqNo: number },
   audience: ReportAudience,
 ) {
-  const title = `${report.memberNumber}_育ちマップ_${report.childName}${honorificLabel(report.honorific)}_第${report.seqNo}回`;
+  const title = `${report.memberNumber}_${REPORT_TITLE}_${report.childName}${honorificLabel(report.honorific)}_第${report.seqNo}回`;
   return audience === 'coach' ? `${title}_コーチ用` : title;
 }

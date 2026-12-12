@@ -1642,6 +1642,35 @@
   margin: 3px 0;
 }
 
+/* レポートの名前の帯。1ページ目の先頭だけに置く（つづきのページには付けない）。 */
+.reportTitleBand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.reportTitleIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #e3f1e6;
+  color: var(--report-tab);
+}
+
+.reportTitleName {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid #cfe3d2;
+  color: #17603a;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
 .reportSheetHeader {
   display: flex;
   align-items: flex-start;
@@ -2279,6 +2308,10 @@
 
   .sheetCard {
     padding: 20px 16px 12px;
+  }
+
+  .reportTitleName {
+    font-size: 1.35rem;
   }
 
   .reportSheetHeader > p {

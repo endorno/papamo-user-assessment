@@ -3,7 +3,7 @@ import { Link, Route, Routes } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 
-import { MASTER_VERSION, RuleBasedReportGenerator, type ReportContent } from '@papamo/shared';
+import { MASTER_VERSION, REPORT_TITLE, RuleBasedReportGenerator, type ReportContent } from '@papamo/shared';
 
 const auth = vi.hoisted(() => ({
   session: { access_token: 'test-token' },
@@ -98,6 +98,9 @@ describe('レポート', () => {
     expect(firstSheet).toHaveTextContent('はるとくん（6〜7歳）小学1年生');
     expect(firstSheet).not.toHaveTextContent('担当');
     expect(firstSheet).toHaveTextContent('へやすぽアシスト');
+    // 1ページ目の先頭にレポートの正式名称の帯を置く（2ページ目には付けない）。
+    expect(firstSheet).toHaveTextContent(REPORT_TITLE);
+    expect(screen.getByRole('region', { name: 'レポート2ページ目' })).not.toHaveTextContent(REPORT_TITLE);
     expect(screen.getByRole('region', { name: 'レポート2ページ目' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'レポート3ページ目' })).not.toBeInTheDocument();
 
@@ -416,10 +419,10 @@ describe('レポート', () => {
     expect(html).not.toContain('ここからは本体');
     expect(html).not.toContain('アルゴリズム調整中');
     // 他の台帳と突き合わせやすいよう、会員番号を先頭に置く。
-    expect(html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回</title>');
+    expect(html).toContain('<title>CR12345678_のびしろ発見レポート_はるとくん_第2回</title>');
     expect(html).not.toContain('保護者向けPDF');
     expect(createObjectURL).toHaveBeenCalledOnce();
-    expect(savedFileNames).toEqual(['CR12345678_育ちマップ_はるとくん_第2回.pdf']);
+    expect(savedFileNames).toEqual(['CR12345678_のびしろ発見レポート_はるとくん_第2回.pdf']);
     expect(screen.getByRole('button', { name: '保護者向けPDF' })).toBeEnabled();
     // 画面ではコーチ向けの紙面を出したままにする。
     expect(screen.getByRole('region', { name: 'コーチ向け 方針とメニューの方向性' })).toBeInTheDocument();
@@ -435,7 +438,7 @@ describe('レポート', () => {
     const body = driveRequests[0]!;
     expect(body.generatedAt).toBe(report.generatedAt);
     // 紙面はコーチ向け（先頭のコーチ用の紙面と本体）を1回だけ送る。保護者向けはサーバーがコーチ用の紙面を除いて書き出す。
-    expect(body.html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回_コーチ用</title>');
+    expect(body.html).toContain('<title>CR12345678_のびしろ発見レポート_はるとくん_第2回_コーチ用</title>');
     expect(body.html).toContain('方針とメニューの方向性');
     expect(body.html).toContain('はるとくんのスコア');
     expect(body.html).toContain('data-coach-only');
@@ -618,8 +621,8 @@ describe('レポート', () => {
     // 画面だけの切れ目は入れず、見出しバーの小ラベルでコーチ用と分かるようにする。
     expect(html).not.toContain('ここからは本体');
     expect(html).toContain('コーチ用・保護者には渡さない');
-    expect(html).toContain('<title>CR12345678_育ちマップ_はるとくん_第2回_コーチ用</title>');
-    expect(savedFileNames).toEqual(['CR12345678_育ちマップ_はるとくん_第2回_コーチ用.pdf']);
+    expect(html).toContain('<title>CR12345678_のびしろ発見レポート_はるとくん_第2回_コーチ用</title>');
+    expect(savedFileNames).toEqual(['CR12345678_のびしろ発見レポート_はるとくん_第2回_コーチ用.pdf']);
     expect(screen.getByRole('button', { name: 'コーチ向けPDF' })).toBeEnabled();
   });
 
