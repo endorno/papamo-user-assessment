@@ -99,10 +99,16 @@ export function ObservationNotes({ report }: { report: ReportContent }) {
   return (
     <div className={styles.observationCards} data-page-split>
       {notes.map((note) => {
+        // 種目名と上限はレポートに保存した値を使う（マスタを変えたあとも、同じ紙面のほかの欄と食い違わないように）。
+        // マスタは保存の無い古いレポートの名前にだけ使う。
         const exercise = exerciseByKey(note.key);
+        const level = report.levels.find((candidate) => candidate.key === note.key);
+        const name = level?.name ?? exercise.name;
+        const clinicalName = level?.clinicalName ?? exercise.clinicalName;
+        const maxLv = level?.maxLv ?? exercise.maxLevel;
         return (
-          <section key={note.key} aria-label={exercise.name}>
-            <p className={styles.observationTitle}><strong>{exercise.name}（{exercise.clinicalName}）</strong>／Lv{note.lv}/{exercise.maxLevel}</p>
+          <section key={note.key} aria-label={name}>
+            <p className={styles.observationTitle}><strong>{name}（{clinicalName}）</strong>／Lv{note.lv}/{maxLv}</p>
             {note.observations.length ? <ul>{note.observations.map((observation) => <li key={observation}>{observation}</li>)}</ul> : null}
             {note.note ? <p className={styles.observationFree}><span>自由記入</span><span className={styles.multilineText}>{reportMultilineText(note.note)}</span></p> : null}
           </section>

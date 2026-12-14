@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { MASTER_VERSION, reportContentSchema, RuleBasedReportGenerator } from '@papamo/shared';
+import { exerciseByKey, MASTER_VERSION, reportContentSchema, RuleBasedReportGenerator } from '@papamo/shared';
+import { ObservationNotes } from './CoachMenu';
 import { ChildStatusBadge } from './ChildStatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CopyCode } from './CopyCode';
@@ -141,5 +142,48 @@ describe('共通UI', () => {
     expect(screen.getByRole('img', { name: '5種目の到達レベル' })).toHaveTextContent('半年目以降');
     expect(screen.getByText('前回')).toBeInTheDocument();
     expect(screen.getByText('今回')).toBeInTheDocument();
+  });
+
+  describe('保存済みのレポートの種目名・上限（マスタを変えたあと）', () => {
+    async function savedReport() {
+      const report = reportContentSchema.parse(await new RuleBasedReportGenerator().generate({
+        child: { name: 'はると', honorific: 'kun', grade: '小学1年生', gradeCode: 'e1', ageHint: '6〜7歳', ageGroup: 'sch', joinedMonth: '2026-03' },
+        coach: { displayName: 'さとうコーチ' },
+        assessment: {
+          seqNo: 1,
+          assessedOn: '2026-09-01',
+          unlockExt: false,
+          data: { lv: { post: 8, eyeh: 7, hand: 6 }, observations: {}, observationNotes: { post: 'ふらつく' }, engagement: {}, troubles: [], copm: [] },
+        },
+        master: { version: MASTER_VERSION },
+        generatedAt: '2026-09-01T00:00:00.000Z',
+      }));
+      // 作成後にマスタの名前・上限が変わった状況を、保存側の値を書き換えて再現する。
+      return {
+        ...report,
+        levels: report.levels.map((level) => level.key === 'post'
+          ? { ...level, name: '保存時の種目名', clinicalName: '保存時の力の名前', maxLv: 25 }
+          : level),
+      };
+    }
+
+    it('レーダーの軸ラベルは、レポートに保存した力の名前で描く', async () => {
+      render(<RadarChart report={await savedReport()} extUnlocked={false} showLevels />);
+      expect(screen.getByRole('img', { name: '5種目の到達レベル' })).toHaveTextContent('保存時の力の名前');
+      expect(screen.getByRole('img', { name: '5種目の到達レベル' })).not.toHaveTextContent(exerciseByKey('post').clinicalName);
+    });
+
+    it('力の名前を保存していない古いレポートは、マスタの名前で描く', async () => {
+      const report = await savedReport();
+      const legacy = { ...report, levels: report.levels.map(({ clinicalName: _clinicalName, ...level }) => level) };
+      render(<RadarChart report={legacy} extUnlocked={false} showLevels />);
+      expect(screen.getByRole('img', { name: '5種目の到達レベル' })).toHaveTextContent(exerciseByKey('post').clinicalName.split('/')[0]!);
+    });
+
+    it('観察された様子は、レポートに保存した種目名・力の名前・上限で描く', async () => {
+      render(<ObservationNotes report={await savedReport()} />);
+      expect(screen.getByText('保存時の種目名（保存時の力の名前）')).toBeInTheDocument();
+      expect(screen.getByText(/Lv8\/25/)).toBeInTheDocument();
+    });
   });
 });

@@ -421,4 +421,28 @@ describe('RuleBasedReportGenerator', () => {
     ]);
     expect(report.conditionNotes).toEqual([{ key: 'eyeh', name: 'お手玉キャッチ', notes: ['指示理解の難しさ'] }]);
   });
+
+  describe('保存済みのレポートの読み込み（マスタ・コードを変えたあと）', () => {
+    it('TUNING_NOTES から外した「アルゴリズム調整中」のキーが残っていても読める（作り直しにしない）', async () => {
+      const report = await new RuleBasedReportGenerator().generate(inputFor(data));
+      const stored = { ...report, tuning: [{ key: 'retiredKey', label: '決まった項目', note: '決まった' }] };
+      expect(reportContentSchema.safeParse(stored).success).toBe(true);
+    });
+
+    it('種目の力の名前を保存する前に作ったレポートも読める', async () => {
+      const report = await new RuleBasedReportGenerator().generate(inputFor(data));
+      const stored = {
+        ...report,
+        levels: report.levels.map(({ clinicalName: _clinicalName, ...level }) => level),
+        upcomingExercises: report.upcomingExercises.map(({ clinicalName: _clinicalName, ...upcoming }) => upcoming),
+      };
+      expect(reportContentSchema.safeParse(stored).success).toBe(true);
+    });
+
+    it('種目の力の名前をレポートに残す（レーダーの軸ラベル・観察された様子に使う）', async () => {
+      const report = await new RuleBasedReportGenerator().generate(inputFor(data));
+      expect(report.levels.map((level) => level.clinicalName)).toEqual(report.levels.map(() => expect.any(String)));
+      expect(report.upcomingExercises.map((upcoming) => upcoming.clinicalName)).toEqual(report.upcomingExercises.map(() => expect.any(String)));
+    });
+  });
 });

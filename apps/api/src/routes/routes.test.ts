@@ -181,6 +181,30 @@ describe('API ルート結合', () => {
     expect(childDeletion.status).toBe(409);
   });
 
+  it('保存済みのレポートは、外した「アルゴリズム調整中」のキーや力の名前の欠けがあっても作成時の内容のまま返す', async () => {
+    const client = await createTestClient();
+    await onboard(client);
+    const child = await createChild(client, 'ゆい');
+    const assessment = await createCompletedAssessment(client, child.id);
+
+    // 作成後に TUNING_NOTES からキーを外し、力の名前（clinicalName）の保存を足した状況を、保存側を書き換えて再現する。
+    const row = await testEnv.DB.prepare('SELECT content FROM reports WHERE assessment_id = ?').bind(assessment.id).first<{ content: string }>();
+    const stored = JSON.parse(row!.content);
+    stored.tuning = [{ key: 'retiredKey', label: '決まった項目', note: '決まった' }];
+    stored.levels = stored.levels.map(({ clinicalName: _clinicalName, ...level }: Record<string, unknown>) => level);
+    await testEnv.DB.prepare('UPDATE reports SET content = ? WHERE assessment_id = ?').bind(JSON.stringify(stored), assessment.id).run();
+
+    const renamed = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ name: 'ゆいか' }) });
+    expect(renamed.status).toBe(200);
+
+    const response = await request(client, `/assessments/${assessment.id}/report`);
+    expect(response.status).toBe(200);
+    const { report } = reportResponseSchema.parse(await response.json());
+    // 作り直していれば、今の名前と今の TUNING_NOTES になる。
+    expect(report.header.childName).toBe('ゆい');
+    expect(report.tuning).toEqual([{ key: 'retiredKey', label: '決まった項目', note: '決まった' }]);
+  });
+
   it('性別つきで登録でき、最初のレポート前なら下書きと共有先ごと削除する', async () => {
     const owner = await createTestClient();
     const member = await createTestClient();

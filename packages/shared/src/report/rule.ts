@@ -70,6 +70,7 @@ export class RuleBasedReportGenerator implements ReportGenerator {
         key,
         name: exercise.name,
         parentName: exercise.parentName,
+        clinicalName: exercise.clinicalName,
         lv,
         maxLv: exercise.maxLevel,
         ...(prevLv === undefined ? {} : { prevLv }),
@@ -104,6 +105,7 @@ export class RuleBasedReportGenerator implements ReportGenerator {
         key,
         name: exercise.name,
         parentName: exercise.parentName,
+        clinicalName: exercise.clinicalName,
         about: exercise.about,
       };
     });

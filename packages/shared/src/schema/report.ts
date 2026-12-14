@@ -3,9 +3,7 @@ import { z } from 'zod';
 import {
   ENGAGEMENT_AXES,
   ENGAGEMENT_LEVEL_COUNT,
-  TUNING_NOTES,
   type EngagementKey,
-  type TuningKey,
 } from '../master';
 import {
   copmScoreSchema,
@@ -20,6 +18,8 @@ const reportLevelSchema = z.object({
   key: exerciseKeySchema,
   name: z.string(),
   parentName: z.string(),
+  // 2026-12-11 より前に作ったレポートには無い。無ければ画面はマスタの名前で描く。
+  clinicalName: z.string().optional(),
   lv: storedLevelSchema,
   maxLv: z.number().int().positive(),
   prevLv: storedLevelSchema.optional(),
@@ -79,6 +79,7 @@ export const reportContentSchema = z.object({
     key: exerciseKeySchema,
     name: z.string(),
     parentName: z.string(),
+    clinicalName: z.string().optional(),
     about: z.string(),
   })),
   engagement: z.array(z.object({
@@ -138,8 +139,10 @@ export const reportContentSchema = z.object({
   copm: z.array(copmReportSchema),
   nextDue: z.string(),
   nextReview: z.string(),
+  // キーはマスタの TUNING_NOTES に縛らない。決まった項目を TUNING_NOTES から外したとき、
+  // その印を持つ保存済みのレポートが読めなくなり、すべて今の内容で作り直されてしまうため。
   tuning: z.array(z.object({
-    key: z.enum(Object.keys(TUNING_NOTES) as [TuningKey, ...TuningKey[]]),
+    key: z.string(),
     label: z.string(),
     note: z.string(),
   })),

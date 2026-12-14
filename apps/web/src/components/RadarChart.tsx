@@ -1,4 +1,4 @@
-import { EXERCISES, RADAR_MAX_LEVEL, type ReportContent } from '@papamo/shared';
+import { EXERCISES, exerciseByKey, RADAR_MAX_LEVEL, type ExerciseKey, type ReportContent } from '@papamo/shared';
 
 import styles from '../styles/page.module.css';
 
@@ -59,6 +59,19 @@ function anchorFor(x: number) {
   return x > CENTER_X ? 'start' : 'end';
 }
 
+/**
+ * 軸ラベルの名前。レポートに保存した名前を優先し、マスタの名前は保存の無い古いレポートと、レポートの無い図にだけ使う。
+ * 種目名を変えたあとも、過去のレポートの紙面の中で名前が混ざらないようにする。
+ */
+function axisNames(report: ReportContent | null, key: ExerciseKey) {
+  const exercise = exerciseByKey(key);
+  const saved = report?.levels.find((level) => level.key === key) ?? report?.upcomingExercises.find((upcoming) => upcoming.key === key);
+  return {
+    name: saved?.name ?? exercise.name,
+    clinicalName: saved?.clinicalName ?? exercise.clinicalName,
+  };
+}
+
 export function RadarChart({ report, extUnlocked, showLevels = false }: { report: ReportContent | null; extUnlocked: boolean; showLevels?: boolean }) {
   const levels = EXERCISES.map((exercise) => report?.levels.find((level) => level.key === exercise.key));
   const current = levels.map((level) => chartValue(level?.lv));
@@ -89,11 +102,12 @@ export function RadarChart({ report, extUnlocked, showLevels = false }: { report
         }) : null}
         {EXERCISES.map((exercise, index) => {
           const available = exercise.core || extUnlocked;
+          const names = axisNames(report, exercise.key);
           if (!showLevels) {
             const label = axisPoint(index, RADIUS + 30);
             return (
               <g key={exercise.key}>
-                <text className={styles.radarLabel} x={label.x} y={label.y} textAnchor="middle">{exercise.name}</text>
+                <text className={styles.radarLabel} x={label.x} y={label.y} textAnchor="middle">{names.name}</text>
                 {available ? null : <text className={styles.radarTeaser} x={label.x} y={label.y + 16} textAnchor="middle">半年目以降</text>}
               </g>
             );
@@ -102,7 +116,7 @@ export function RadarChart({ report, extUnlocked, showLevels = false }: { report
           const anchor = anchorFor(label.x);
           const measured = Boolean(levels[index]);
           // 長い名前で図が小さくならないよう、「/」の後ろで2行に折る（スマホ幅対策）。
-          const nameLines = exercise.clinicalName.split(/(?<=\/)/);
+          const nameLines = names.clinicalName.split(/(?<=\/)/);
           // 真上の軸は下へ伸ばすと目盛りに重なるため、ラベル全体を上へ積む。
           const labelY = anchor === 'middle' && label.y < CENTER_Y ? label.y - LABEL_LINE_HEIGHT * nameLines.length : label.y;
           const iconX = anchor === 'middle' ? label.x : anchor === 'start' ? label.x + 14 : label.x - 14;

@@ -37,6 +37,8 @@ export interface ReportLevel {
   key: ExerciseKey;
   name: string;
   parentName: string;
+  /** レーダーの軸ラベル・観察された様子に出す力の名前。2026-12-11 より前に作ったレポートには無い。 */
+  clinicalName?: string;
   lv: number;
   maxLv: number;
   prevLv?: number;
@@ -100,7 +102,8 @@ export interface ReportFocusArea {
 }
 
 export interface ReportTuningNote {
-  key: TuningKey;
+  /** 作るときは TuningKey。保存済みのレポートには、TUNING_NOTES から外した後のキーも残りうる。 */
+  key: TuningKey | (string & {});
   label: string;
   note: string;
 }
@@ -125,7 +128,7 @@ export interface ReportContent {
   abilities: ReportAbility[];
   /** 当日の様子（指示理解の難しさなど）による測定条件の注記。 */
   conditionNotes: { key: ExerciseKey; name: string; notes: string[] }[];
-  upcomingExercises: { key: ExerciseKey; name: string; parentName: string; about: string }[];
+  upcomingExercises: { key: ExerciseKey; name: string; parentName: string; clinicalName?: string; about: string }[];
   engagement: {
     key: EngagementKey;
     title: string;

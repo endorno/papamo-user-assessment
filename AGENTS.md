@@ -322,7 +322,7 @@ admin_audit_logs  id PK, child_id → children.id (ON DELETE CASCADE), actor_coa
   observations: Partial<Record<ExerciseKey, string[]>>,   // 見えた動作（選択）
   observationNotes: Partial<Record<ExerciseKey, string>>, // 見えた動作（自由記入）
   engagement: { dur?: number, sup?: number, mot?: number, rec?: number },  // 0..4、未評価は undefined
-  troubles: string[],            // マスタの困りごと文言（就学・未就学で共通の30項目）
+  troubles: string[],            // マスタの困りごと文言（就学・未就学で共通の30項目）。過去の文言は読むとき・保存するときに今の文言へ置き換える（§6.1）
   copm: { id?, text, memo, performance, satisfaction, importance, baseline?, continueNext?, wantId? }[],  // 最大8、次の目標は最大4、採点は 1..10
                                  // baseline = { performance?, satisfaction? }：ツール導入前の前回の採点。前回の回が無い初回だけ（§2.3）
                                  // wantId：候補（できるようになりたいこと）から足した行の候補の id（WANT_IDS のみ）。外した行・自由に書いた行は持たない（§2.3）
@@ -361,7 +361,7 @@ zod スキーマは **下書き用（すべて optional）と完了用（全種�
   - 帯の位置（M1）は `bandPositionOf(key, level)`：上限まで届いた帯を「通過」、その次の帯を「取り組み中」とする。
   - 旧ロジック（優先テーマ・ロードマップ）でだけ使っていた `grow`・`build`・`links`・`changes6m` と、見えた動作の力加減の印（`proprioception`）は外した（2026-10-28）。メニューの仮の補いにだけ使っていた `pyramidRoot`・`pyramidRelated` も、メニューのマスタができたので外した（2026-10-30）。
 - `ladders.ts` — 到達ラダー。v2 の `LT` を移植（`post`/`eyeh`/`hand` は30段、`sacc`/`inhi` は20段。上限をそろえるための `sacc`/`inhi` の Lv21〜30 の仮置きは外した。2026-10-28）。`post`（ラインウォーク）と `hand`（グーパータッチ）は、2026-09-20版の修正資料（ラインウォーク：Lv2〜7 のタンデム削除・「頭の上にタオル」表記／グーパータッチ：30段と帯を組み替え）で v2 から差し替え済み（2026-09-29）。グーパータッチはさらに 2026-10-14 のレベル一覧で30段と帯を組み替えた（「あいこ」2段を外し、Lv29・30 に足踏みを加えた段を新設）。以後この2種目のラダーと帯は `ladders.ts`・`exercises.ts` が正。
-- `troubles.ts` — お困りごと。PdM の「事前アンケート項目一覧」（`reference/事前アンケート項目一覧.xlsx`）シート①（2026-10-11）を移植した、**就学・未就学で共通の 5カテゴリ × 6項目**（A 学習・見る・手を使う / B 落ち着き・切り替え / C 姿勢・身体の使い方 / D 運動・手先の不器用さ / E 日常生活・生活習慣）。並びもシートどおり。カテゴリは `id / icon / title / items[]`、項目は `text`（＝保存値。事前アンケートのフォームの選択肢も同じ文言にする）と `domain`（DN の id）を持つ。**チェックされた困りごとは文言そのものを保存する**（§5）ため、文言変更＝過去データとの突き合わせ不能。変更時は PdM 承認に加えて移行方針が必要。
+- `troubles.ts` — お困りごと。PdM の「事前アンケート項目一覧」（`reference/事前アンケート項目一覧.xlsx`）シート①（2026-10-11）を移植した、**就学・未就学で共通の 5カテゴリ × 6項目**（A 学習・見る・手を使う / B 落ち着き・切り替え / C 姿勢・身体の使い方 / D 運動・手先の不器用さ / E 日常生活・生活習慣）。並びもシートどおり。カテゴリは `id / icon / title / items[]`、項目は `text`（＝保存値。事前アンケートのフォームの選択肢も同じ文言にする）と `domain`（DN の id）、言い回しを変えた項目だけ `formerTexts`（変える前の文言）を持つ。**チェックされた困りごとは文言そのものを保存する**（§5）ため、文言を変えるときは下の「選択肢の文言を変えるとき」の手順に従う。
   - シートのほかの列（対応する神経ドメイン・発達ピラミッド・育てたい力）は、レコメンドなどで使えるよう `troubleProfileOf(text)` で引く。返り値は `{ text, category: { id, icon, title }, domain }` で、`domain` は `domains.ts` の `NeuroDomain`。**優先して見る土台（ブロック）＝`domain.block`、背景にありそうな力＝`domain.parentLabel`、主に見る種目＝`domain.priorityKey`**。カテゴリ（A〜E）は学年が上がったときの懸念の選び方に使う（§7.2）。シートの両列はドメインから一意に決まる（30項目すべて一致を確認済み）ため、項目ごとには持たない。シートでドメインと食い違う値が出てきたら、そのときに項目へ列を足す。
   - 保存値の一覧は `TROUBLE_ITEMS`（zod の検証にも使う）、神経ドメインの id だけ欲しいときは `troubleDomainOf(text)`。
 - `domains.ts` — 発達ピラミッド（5段・15ブロック）と神経ドメイン（DN 1〜7。仕様の付録A・E）。
@@ -388,8 +388,25 @@ zod スキーマは **下書き用（すべて optional）と完了用（全種�
 - `grades.ts` — 学年マスタ（モックには無い。新規に定義する）。`k1 年少 / k2 年中 / k3 年長 / e1..e6 小学1〜6年生 / j1..j3 中学1〜3年生 / h1..h3 高校1〜3年生` を **この順** で並べ、各要素に `name`（表示名）・`ageHint`（一般論の目安年齢。例 `e1` → `'6〜7歳'`）・`ageGroup`（`k*` → `pre`、`e*`・`j*`・`h*` → `sch`）・`expectedRate`（その学年の到達率の目安。仕様の付録C）を持つ。進級は配列の添字で計算する（§5）。未就園は仕様に合わせて外した（2026-10-28）。
   - `GRADE_STAGES` — 学年ラダー11段階（付録G）。年少〜小6は1学年ずつ、中学・高校は3学年で1段階。段階ごとに `label`・`grades`・`theme`・`demand`（求められる力）・`concerns`（起きやすいこと。お困りごとのカテゴリ A〜E つき）を持つ。
 - `version.ts` — `MASTER_VERSION`。
+- `former-texts.ts` — 文言を保存値にしている選択肢（お困りごと・見えた動作）の、過去の文言の読み替え（下記）。
 
 マスタ文言の変更は PdM 承認事項。エージェントが独断で言い回しを変えない。
+
+### 6.1 選択肢の文言を変えるとき（お困りごと・見えた動作）
+
+お困りごと（`troubles.ts`）と見えた動作（`exercises.ts` の `observations`）は、選んだ文言そのものを入力（`assessments.data`・`reports.assessment_input`）に保存している。本番のデータがあるため、文言を変えても DB は書き換えず、**変える前の文言を項目の `formerTexts` に残して、読むとき・保存するときに今の文言へ置き換える**（2026-12-11。`master/former-texts.ts`）。
+
+- 置き換えは zod の検証の手前で行う（`schema/assessment.ts` の `currentTextsBeforeCheck`）。保存済みの入力・レポートを作ったときの入力・端末に残った下書き・古い画面からの自動保存のどれも、今の文言として扱う。以後の処理（前回との比較・次の回への引き継ぎ・未反映の判定・レポートの判定）は今の文言だけを見ればよい。
+- DB は次に保存したとき（自動保存・「レポートを更新」）に今の文言で保存し直される。一括の移行は要らない。保存し直されない古い行が残っても、読むたびに置き換えるので問題ない。
+- レポートの本文（`reports.content`）は作成時の文言のまま（§15.2）。本文から引くアイコンなど（`troubleProfileOf`）は過去の文言でも引ける。事前アンケートの取り込みも、フォームの選択肢を変える前の回答を過去の文言で受ける。
+- 手順：
+  1. PdM の承認を得る。変更が下の「扱える変更」に当たるかを確かめる。
+  2. マスタの `text` を新しい文言にし、変える前の文言を同じ項目の `formerTexts` に足す（例は `troubles.ts`・`exercises.ts` の冒頭のコメント）。過去の文言は消さない（消すとその文言で保存した記録が読めなくなる）。
+  3. 事前アンケート（Googleフォーム）の選択肢を新しい文言に直す（お困りごとの場合）。`survey-import.test.ts` の、すべての選択肢にチェックを入れた回答（`ALL_CHECKED`）も新しい文言に直す。
+  4. `MASTER_VERSION` を上げ、`version.ts` に何を変えたかを書く。
+  5. テストを流す。`schema/former-texts.test.ts` が、マスタのすべての過去の文言について、保存済みの入力の読み込み・保存・未反映の判定・レポート・事前アンケートを自動で確かめる（足した文言の分だけテストが増える）。マスタの誤り（過去の文言が今の文言や別の項目の過去の文言と重なる、`formerTexts` の書き間違い、「,」を含む）もテストで止まる。
+- 扱える変更：言い回しの変更（1対1）、2つ以上の項目を1つにまとめる（まとめた項目の `formerTexts` に元の文言をすべて入れる。両方を選んでいた回は1つにする）。
+- 扱えない変更（PdM と移行方針を決めてから行う）：1つの項目を2つに分ける（どちらに読むか決められない）、項目の廃止（読めなくなる。選択肢から外して読み込みは通す「廃止済み」の扱いが要る）、文言は同じで意味を変える（新しい文言の項目として足す）、カテゴリやドメインだけの付け替え（過去の回のレポートの判定も変わる）。
 
 ---
 
@@ -423,10 +440,10 @@ export interface ReportGenerator {
   kind: 'first' | 'comparison',
   generator: string, masterVersion: string, generatedAt: string,
   header: { childName, honorific, grade, ageHint, joinedMonth, seqNo, assessedOn, prevAssessedOn?, coachName },
-  levels: { key, name, parentName, lv, maxLv, prevLv?, delta?, band, ladderLabel }[],  // 未開放種目は含めない
+  levels: { key, name, parentName, clinicalName?, lv, maxLv, prevLv?, delta?, band, ladderLabel }[],  // 未開放種目は含めない。clinicalName は 2026-12-11 より前のレポートに無い
   abilities: { key, can | null, next | null, blocks[] }[],  // 種目ごとの「できている力／次に高めたい力」と、取り組み中の帯のブロック①②③（M1・M2）
   conditionNotes: { key, name, notes[] }[],                  // 当日の様子（指示理解の難しさ など）
-  upcomingExercises: { key, name, parentName, about }[],     // 未開放の4・5種目目
+  upcomingExercises: { key, name, parentName, clinicalName?, about }[],  // 未開放の4・5種目目
   engagement: { key, title, subtitle, level, levelCount, label, prevLevel?, delta? }[],
   changes3m?: string[],                                      // comparison のみ
   troubles: { current[], byCategory[] },                     // byCategory は子どもページで使う
@@ -436,7 +453,7 @@ export interface ReportGenerator {
   focusAreas: { block, tier, source: 'both'|'goal'|'issue', definition, howToGrow }[],  // 最重要にすべき領域（下の段から）。定義と育て方だけで、目標とは結びつけない（2026-12-04）
   copm: { id?, text, memo, areas[], performance, satisfaction, importance, continueNext?, previous?, performanceDelta?, satisfactionDelta? }[],  // areas＝目標ごとの優先する領域（M5。次の3か月の目標だけ）。previous は前回から引き継いだ同一目標。初回は baseline（重要度なし）
   nextDue: 'YYYY-MM-DD', nextReview: 'YYYY-MM-DD',           // 3か月・6か月レビューの目安日
-  tuning: { key, label, note }[],                            // 「アルゴリズム調整中」を出す箇所
+  tuning: { key, label, note }[],                            // 「アルゴリズム調整中」を出す箇所。保存済みの key は TUNING_NOTES に無いこともある（検証は文字列だけ）
   coach: {                                                  // コーチ向け（保護者向けPDFには出さない）
     exerciseNotes: { key, lv, observations[], conditions[], note }[],  // 観察された様子（見えた動作か自由記入がある種目だけ）
     areaMenus: { block, tier, source, goals[], aim, menus: { name, difficulty?, form?, equipment?, parentBurden?, category? }[] }[]  // 方針とメニューの方向性（目標ブロックと課題ブロックのすべて。goals は目標表の並び）
@@ -784,9 +801,12 @@ export interface ReportGenerator {
 - 目標の正は各アセスメントの `data.copm`。`children` と `AssessmentData` に別の `goals` 保存欄を作らない。子ども詳細レスポンスの完了アセスメント summary にだけ、選択した `copm[].text` から導出した表示用 `goals` を返す。下書き summary の `goals` は空にする。
 - 新しい目標にはWebでUUIDの `id` を付け、同じ文言を新規追加しても別の目標として扱う（2026-10-24）。引き継ぎ時はIDを保ち、ID追加前の記録だけ文言で照合する。`continueNext` の無い旧データは全件を継続として扱う。既存JSONをそのまま読めるため、DBマイグレーションは不要。未反映の変更にはチェックの変更も含める。
 - 子ども詳細の目標は直接編集しない。目標の変更はアセスメント画面の COPM で行い、完了後に子ども詳細へ反映する。
+- お困りごと・見えた動作の過去の文言は、zod の検証の手前（`currentTextsBeforeCheck`）で今の文言へ置き換える（§6.1）。サービス層で文言を比べる処理を足すときも、検証を通した後の値（今の文言）を使えば過去の文言を気にしなくてよい。
 - 困りごとの各項目は `domain` を持ち、レポートの背景ドメイン照合に使う。就学・未就学で共通のセットなので、学年で出し分けない（2026-10-11 に統合。§6）。
 - 子ども一覧が読むアセスメントは「入力中の回」と「直近の完了回」だけに絞り、過去の全記録やアーカイブ済みの記録を読まない。一覧の並び順は 状態 → 期限超過が大きい順 → 名前。`latestAssessment.id` を返す。子どもの ID を `IN (?, ?, …)` に並べると D1 のバインド変数の上限（100）に当たるため、担当の絞り込みはサブクエリで書く（開発用の一括削除も同じ）。
 - 旧版の形で保存されたレポートは、レポート取得と子ども詳細（最新回のみ）のたびにレポート作成時の入力（`assessment_input`）から作り直して返す（`regenerateStoredReport`）。名前・担当の表示名・マスタはいまの値を使う。保存し直すのは次に「レポートを更新」したとき。
+  - 作り直すと過去のレポートの中身が変わる（次の回ができて更新できない回も）。そのため `reportContentSchema` は保存済みのレポートを読めなくする変更を避ける（2026-12-11）：項目を足すときは optional にして、無い古いレポートでは画面がマスタで補う。マスタの値で検証しない（`tuning.key` は文字列。`TUNING_NOTES` から外しても読める）。必須の項目を足す・値域を狭めるときは、作り直しになることを承知のうえで行う。
+  - 紙面に出す種目の名前と上限は、保存した `levels` の値を使う（レーダーの軸ラベル・観察された様子。種目名を変えたあとも、同じ紙面の中で名前が混ざらないように）。マスタは保存の無い古いレポートと、レポートの無い図にだけ使う。
 - レポート応答には本文とは別に `childId` と `assessmentId` を載せ、レポート画面から子どもページへ戻るために使う。
 - 409 は「他コーチの更新」「アーカイブ中」「後続の回あり」で共通。Web は文言ではなく `error.code` で判定する。401 は `apiRequest` が拾ってサインアウトし、中断画面は `sessionStorage` に記録して再ログイン後に戻す。
 - 存在する子ども・アセスメントに membership がない場合は403、ID自体が存在しない場合は404を返す。

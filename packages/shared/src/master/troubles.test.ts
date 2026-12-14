@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { NEURO_DOMAINS } from './domains';
+import { formerTextsOf, type WordedChoice } from './former-texts';
 import { TROUBLE_CATEGORIES, TROUBLE_ITEMS, troubleDomainOf, troubleProfileOf } from './troubles';
 
 describe('お困りごとマスタ', () => {
@@ -32,5 +33,18 @@ describe('お困りごとマスタ', () => {
       priorityKey: 'eyeh',
     });
     expect(troubleProfileOf('マスタにない困りごと')).toBeNull();
+  });
+
+  // 文言を変えたときの読み替えそのものは schema/former-texts.test.ts で確かめる。
+  it('項目に置けるのは text・domain・formerTexts だけ（formerTexts の書き間違いで、過去の文言の読み替えが効かないのを防ぐ）', () => {
+    for (const item of TROUBLE_CATEGORIES.flatMap((category): readonly WordedChoice[] => category.items)) {
+      expect(Object.keys(item).filter((key) => !['text', 'domain', 'formerTexts'].includes(key)), item.text).toEqual([]);
+    }
+  });
+
+  it('過去の文言にも、事前アンケートの区切りの「,」を含めない（フォームの選択肢を変える前の回答を読むため）', () => {
+    for (const item of TROUBLE_CATEGORIES.flatMap((category): readonly WordedChoice[] => category.items)) {
+      for (const former of formerTextsOf(item)) expect(former).not.toContain(',');
+    }
   });
 });

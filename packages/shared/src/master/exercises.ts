@@ -1,3 +1,4 @@
+import { buildFormerTextMap, canonicalizeTexts, type FormerTextMap } from './former-texts';
 import { LADDERS } from './ladders';
 
 /**
@@ -16,6 +17,10 @@ export const RADAR_MAX_LEVEL = 30;
  * bands（帯）は Lv のまとまりで、帯ごとに「力の名前」（ability）と、つながるピラミッドのブロック（blocks）を持つ。
  * ability・blocks は「入力からレポート作成までの仕様」の付録B（2026-10-28）。グーパータッチは付録Bの帯（旧ラダー）を、
  * 帯の名前で 2026-10-14 のレベル一覧の帯に当てている。
+ *
+ * observations（見えた動作）の文言は保存値そのもの。言い回しを変えるときは、変える前の文言を
+ * その項目の `formerTexts` に残す（お困りごとと同じ。AGENTS.md §6「選択肢の文言を変えるとき」）。例：
+ *   { text: '体が左右・前後に大きく揺れる', formerTexts: ['体が左右や前後に大きく揺れる'] },
  */
 export const EXERCISES = [
   {
@@ -213,6 +218,17 @@ export function exerciseByKey(key: ExerciseKey): ExerciseDefinition {
     throw new Error(`未知の種目: ${key}`);
   }
   return exercise;
+}
+
+/** 見えた動作の過去の文言 → 今の文言。同じ文言が種目ごとにあるので、種目ごとに持つ。 */
+export const OBSERVATION_FORMER_TEXTS = Object.fromEntries(EXERCISES.map((exercise) => [
+  exercise.key,
+  buildFormerTextMap(exercise.observations, `見えた動作（${exercise.name}）`),
+])) as Record<ExerciseKey, FormerTextMap>;
+
+/** 選ばれた見えた動作の並びを今の文言にそろえ、そろえた結果の重なりを除く。保存済みの入力の検証の前に通す。 */
+export function currentObservationTexts<T>(key: ExerciseKey, values: readonly T[]): (T | string)[] {
+  return canonicalizeTexts(values, OBSERVATION_FORMER_TEXTS[key]);
 }
 
 export function maxLevelOf(key: ExerciseKey): number {

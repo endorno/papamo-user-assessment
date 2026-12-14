@@ -1,6 +1,7 @@
 export * from './domains';
 export * from './engagement';
 export * from './exercises';
+export * from './former-texts';
 export * from './goal-vocabulary';
 export * from './goals';
 export * from './grades';

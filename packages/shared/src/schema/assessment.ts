@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isValidMemberNumber, MEMBER_NUMBER_FORMAT_MESSAGE, normalizeMemberNumber } from '../domain/member-number';
 import {
+  currentObservationTexts,
   EXERCISES,
   EXT_EXERCISE_KEYS,
   MAX_EXERCISE_LEVEL,
@@ -18,7 +19,7 @@ import {
   WANT_IDS,
   type WantId,
 } from '../master/goals';
-import { TROUBLE_ITEMS } from '../master/troubles';
+import { currentTroubleTexts, TROUBLE_ITEMS } from '../master/troubles';
 import { isValidDateString, isValidMonthString } from '../domain/date';
 
 export const exerciseKeySchema = z.enum(
@@ -79,13 +80,24 @@ export const TEXT_LIMITS = {
 const hasNoDuplicates = (items: readonly string[]) => new Set(items).size === items.length;
 const DUPLICATE_MESSAGE = '同じ項目が重複しています。';
 
+/**
+ * 文言を保存値にしている選択（お困りごと・見えた動作）は、検証の前に過去の文言を今の文言へ置き換える。
+ * マスタの文言を変えたあとも、保存済みの入力・端末に残った下書き・古い画面からの保存を止めないため
+ * （master/former-texts.ts。AGENTS.md §6「選択肢の文言を変えるとき」）。
+ */
+function currentTextsBeforeCheck(toCurrent: (values: readonly unknown[]) => unknown[]) {
+  return (value: unknown) => (Array.isArray(value) ? toCurrent(value) : value);
+}
+
 // 見えた動作（選択）。種目ごとに固定の選択肢から複数選ぶ。
 const observationFields = Object.fromEntries(EXERCISES.map((exercise) => [
   exercise.key,
-  z.array(z.enum(exercise.observations.map((observation) => observation.text) as [string, ...string[]]))
-    .max(exercise.observations.length)
-    .refine(hasNoDuplicates, DUPLICATE_MESSAGE)
-    .optional(),
+  z.preprocess(
+    currentTextsBeforeCheck((values) => currentObservationTexts(exercise.key, values)),
+    z.array(z.enum(exercise.observations.map((observation) => observation.text) as [string, ...string[]]))
+      .max(exercise.observations.length)
+      .refine(hasNoDuplicates, DUPLICATE_MESSAGE),
+  ).optional(),
 ]));
 const observationsSchema = z.object(observationFields).strict();
 // 見えた動作（自由記入）。選択肢に当てはまらない動きだけを書く。
@@ -139,7 +151,10 @@ const completedCopmSchema = z.array(copmGoalSchema.extend({
   .refine((goals) => hasNoDuplicates(goals.flatMap((goal) => goal.id ? [goal.id] : [])), DUPLICATE_MESSAGE);
 
 const troubleSchema = z.enum(TROUBLE_ITEMS as [string, ...string[]]);
-const troublesSchema = z.array(troubleSchema).refine(hasNoDuplicates, DUPLICATE_MESSAGE);
+const troublesSchema = z.preprocess(
+  currentTextsBeforeCheck(currentTroubleTexts),
+  z.array(troubleSchema).refine(hasNoDuplicates, DUPLICATE_MESSAGE),
+);
 
 export const assessmentDataDraftSchema = z.object({
   lv: z.object(lvFields).strict().default({}),

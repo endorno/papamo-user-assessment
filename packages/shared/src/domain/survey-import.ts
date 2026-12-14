@@ -5,7 +5,8 @@ import {
   SURVEY_TROUBLE_COLUMNS,
   SURVEY_WANT_COLUMNS,
 } from '../master/survey-form';
-import { TROUBLE_CATEGORIES, type TroubleCategory } from '../master/troubles';
+import { formerTextPairs } from '../master/former-texts';
+import { TROUBLE_CATEGORIES, TROUBLE_FORMER_TEXTS, type TroubleCategory } from '../master/troubles';
 import { emptyCopmGoal, isNextCopmGoal, type AssessmentData } from '../schema/assessment';
 
 /**
@@ -99,6 +100,11 @@ function normalize(text: string): string {
 const TROUBLE_BY_TEXT = new Map<string, { text: string; category: TroubleCategory['id'] }>(
   TROUBLE_CATEGORIES.flatMap((category) => category.items.map((item) => [normalize(item.text), { text: item.text, category: category.id }])),
 );
+// フォームの選択肢を変える前の回答も読めるよう、お困りごとの過去の文言でも引き、今の文言で取り込む（AGENTS.md §6）。
+for (const { former, current } of formerTextPairs(TROUBLE_FORMER_TEXTS)) {
+  const trouble = TROUBLE_BY_TEXT.get(normalize(current));
+  if (trouble) TROUBLE_BY_TEXT.set(normalize(former), trouble);
+}
 // フォームの選択肢は、目標欄に入れる仮の文言（言い切り）にしてある（2026-11-17）。元の文言（「〜たい」）の回答も受ける。
 const WANT_BY_TEXT = new Map<string, WantItem>(WANT_ITEMS.flatMap((item) => [
   [normalize(item.text), item],

@@ -86,4 +86,13 @@ describe('種目マスタ', () => {
     // 上限のLvまでは必ず課題文がある。
     expect(ladderLabel('post', maxLevelOf('post'))).not.toBe('');
   });
+
+  // 文言を変えたときの読み替えそのものは schema/former-texts.test.ts で確かめる。
+  it('見えた動作の項目に置けるのは text・condition・formerTexts だけ（formerTexts の書き間違いで、過去の文言の読み替えが効かないのを防ぐ）', () => {
+    for (const exercise of EXERCISES) {
+      for (const observation of exercise.observations) {
+        expect(Object.keys(observation).filter((key) => !['text', 'condition', 'formerTexts'].includes(key)), `${exercise.key} ${observation.text}`).toEqual([]);
+      }
+    }
+  });
 });

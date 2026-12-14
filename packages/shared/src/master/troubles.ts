@@ -1,4 +1,5 @@
 import { NEURO_DOMAINS, type NeuroDomain } from './domains';
+import { buildFormerTextMap, canonicalizeTexts, type WordedChoice } from './former-texts';
 
 /**
  * お子さまのお困りごと（5カテゴリ × 6項目）。就学・未就学で共通のセット。
@@ -7,8 +8,11 @@ import { NEURO_DOMAINS, type NeuroDomain } from './domains';
  * カテゴリ（A〜E）は学年が上がったときの懸念の選び方に、ドメインはブロックへの変換に使う（仕様の付録D）。
  * シートの「発達ピラミッド」「育てたい力」はドメインから一意に決まるため持たず、troubleProfileOf で引く。
  *
- * 文言は保存値そのもの（事前アンケート（Googleフォーム）の選択肢も同じ文言にする）なので、
- * 変更＝過去データとの突き合わせ不能（AGENTS.md §6）。
+ * 文言は保存値そのもの（事前アンケート（Googleフォーム）の選択肢も同じ文言にする）。
+ * 言い回しを変えるときは、変える前の文言を `formerTexts` に残す（AGENTS.md §6「選択肢の文言を変えるとき」）。
+ * 保存済みの入力は読むとき・保存するときに今の文言へ置き換わり、事前アンケートの古い回答も読める。例：
+ *   { text: '姿勢がすぐ崩れる／机に寝そべる', domain: 6, formerTexts: ['姿勢がすぐ崩れる／机に伏せる・寝転がる'] },
+ * 文言を消すと過去の記録が読めなくなる（保存済みの入力の検証で止まる）ので、`formerTexts` から消さない。
  */
 export const TROUBLE_CATEGORIES = [
   { id: 'A', icon: '📖', title: '学習・見る・手を使う', items: [
@@ -51,13 +55,34 @@ export const TROUBLE_CATEGORIES = [
     { text: '食事のときに姿勢が崩れる／よくこぼす', domain: 6 },
     { text: '次に何をするかの段取りが苦手', domain: 7 },
   ] },
-] as const;
+] as const satisfies readonly {
+  id: string;
+  icon: string;
+  title: string;
+  items: readonly (WordedChoice & { domain: number })[];
+}[];
 
 export type TroubleCategory = (typeof TROUBLE_CATEGORIES)[number];
 
 export const TROUBLE_ITEMS: readonly string[] = TROUBLE_CATEGORIES.flatMap(
   (category) => category.items.map((item) => item.text),
 );
+
+/** お困りごとの過去の文言 → 今の文言。 */
+export const TROUBLE_FORMER_TEXTS = buildFormerTextMap(
+  TROUBLE_CATEGORIES.flatMap((category): readonly WordedChoice[] => category.items),
+  'お困りごと',
+);
+
+/** お困りごとの文言を今の文言にそろえる（過去の文言でなければそのまま返す）。 */
+export function currentTroubleText(text: string): string {
+  return TROUBLE_FORMER_TEXTS.get(text) ?? text;
+}
+
+/** 選ばれたお困りごとの並びを今の文言にそろえ、そろえた結果の重なりを除く。保存済みの入力の検証の前に通す。 */
+export function currentTroubleTexts<T>(values: readonly T[]): (T | string)[] {
+  return canonicalizeTexts(values, TROUBLE_FORMER_TEXTS);
+}
 
 /**
  * 困りごと1項目に紐づく情報（レコメンドなどで使う）。
@@ -69,13 +94,18 @@ export interface TroubleProfile {
   domain: NeuroDomain;
 }
 
+/**
+ * 過去の文言でも引ける（作成時の文言のまま保存したレポートの本文から、アイコンなどを引くため）。
+ * 返す `text` は今の文言。
+ */
 export function troubleProfileOf(text: string): TroubleProfile | null {
+  const current = currentTroubleText(text);
   for (const category of TROUBLE_CATEGORIES) {
-    const item = category.items.find((candidate) => candidate.text === text);
+    const item = category.items.find((candidate) => candidate.text === current);
     if (!item) continue;
     const domain = NEURO_DOMAINS.find((candidate) => candidate.id === item.domain);
     if (!domain) throw new Error(`困りごとの神経ドメインがマスタにありません: DN${item.domain}`);
-    return { text, category: { id: category.id, icon: category.icon, title: category.title }, domain };
+    return { text: current, category: { id: category.id, icon: category.icon, title: category.title }, domain };
   }
   return null;
 }
