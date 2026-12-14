@@ -396,7 +396,7 @@ export function ChildPage() {
                 <section className={styles.panel} aria-labelledby="map-title">
                   <div className={styles.sectionHeader}>
                     <div>
-                      <h2 id="map-title">育ちマップ</h2>
+                      <h2 id="map-title">運動の土台となる力</h2>
                       <p className={styles.muted}>{latestCompleted ? `第${latestCompleted.seqNo}回・${formatJapaneseDate(latestCompleted.assessedOn)}` : 'まだ測っていません'}</p>
                     </div>
                   </div>

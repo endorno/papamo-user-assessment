@@ -29,8 +29,8 @@ export function AppHeader({ breadcrumbs }: { breadcrumbs: Breadcrumb[] }) {
     <header className={styles.header} data-print-hidden>
       <div className={styles.inner}>
         <GuardedLink className={styles.brand} to="/" aria-label="担当の子ども一覧へ">
-          <span className={styles.mark} aria-hidden="true">育</span>
-          <span>育ちマップ</span>
+          <span className={styles.mark} aria-hidden="true">の</span>
+          <span>のびしろ発見レポート</span>
         </GuardedLink>
         <nav className={styles.breadcrumbs} aria-label="現在位置">
           <ol>

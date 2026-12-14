@@ -181,7 +181,7 @@ describe('子どもページ', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: longTermChild })));
     renderChildPage();
 
-    const map = await screen.findByRole('region', { name: '育ちマップ' });
+    const map = await screen.findByRole('region', { name: '運動の土台となる力' });
     expect(map).toHaveTextContent('4・5種目目を開放できる時期です');
     expect(screen.queryByRole('checkbox', { name: /4・5種目目を今回から開放/ })).not.toBeInTheDocument();
   });

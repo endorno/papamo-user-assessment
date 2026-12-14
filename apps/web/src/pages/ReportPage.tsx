@@ -383,7 +383,7 @@ export function ReportPage() {
             <p><strong>ここからは本体（ご家庭説明用）</strong><small>保護者向けPDFは、ここから下の紙面です</small></p>
           </div>
 
-          {/* Page 1：スコア（育ちマップと、種目ごとのできている力／次に高めたい力） */}
+          {/* Page 1：スコア（運動の土台となる力のレーダーと、種目ごとのできている力／次に高めたい力） */}
           <section className={`sheet ${styles.parentSheet}`} aria-label="レポート1ページ目">
             <SheetTab page={1} />
             <div className={styles.sheetCard} data-page-body>
@@ -396,8 +396,8 @@ export function ReportPage() {
                 {/* 年齢は保存しないため、学年から引いた目安を出す。 */}
                 <p>{childName}（{report.header.ageHint}）<br />{report.header.grade}</p>
               </header>
-              <section className={styles.reportHero} aria-label="育ちマップ">
-                <strong className={styles.reportHeroTitle}>育ちマップ（5つの土台のレーダーチャート）</strong>
+              <section className={styles.reportHero} aria-label="運動の土台となる力">
+                <strong className={styles.reportHeroTitle}>運動の土台となる力</strong>
                 <p className={styles.reportHeroAside}>{report.kind === 'comparison' ? '色の濃い線が今回、点線が3か月前です。5つの力の育ち方を重ねて見ることで、変化を確認できます。' : <>できた・できなかったの採点ではなく、<strong>いまどの段にいるか</strong>を確かめた記録です。ここから3か月ごとに同じ課題で測り直します。</>}</p>
                 <RadarChart report={report} extUnlocked={report.upcomingExercises.length === 0} showLevels />
                 <p className={styles.reportTotal}>

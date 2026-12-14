@@ -8,8 +8,8 @@ export function PageSkeleton({ label = '画面を読み込んでいます' }: { 
   return (
     <div className={styles.skeletonPage}>
       <div className={styles.skeletonHeader}>
-        <span className={styles.skeletonMark} aria-hidden="true">育</span>
-        <span className={styles.skeletonBrand}>育ちマップ</span>
+        <span className={styles.skeletonMark} aria-hidden="true">の</span>
+        <span className={styles.skeletonBrand}>のびしろ発見レポート</span>
       </div>
       <div className={styles.skeletonMain} aria-label={label} aria-live="polite">
         <span className={styles.skeletonLine} />

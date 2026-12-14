@@ -104,9 +104,9 @@ describe('レポート', () => {
     expect(screen.getByRole('region', { name: 'レポート2ページ目' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'レポート3ページ目' })).not.toBeInTheDocument();
 
-    // 図の読み方は育ちマップの見出しのすぐ下。総合点の分母は実施した種目（基本3種目 × 30）だけで数える。
-    const hero = screen.getByRole('region', { name: '育ちマップ' });
-    expect(hero).toHaveTextContent(/^育ちマップ（5つの土台のレーダーチャート）できた・できなかったの採点ではなく/);
+    // 図の読み方は「運動の土台となる力」の見出しのすぐ下。総合点の分母は実施した種目（基本3種目 × 30）だけで数える。
+    const hero = screen.getByRole('region', { name: '運動の土台となる力' });
+    expect(hero).toHaveTextContent(/^運動の土台となる力できた・できなかったの採点ではなく/);
     expect(hero).toHaveTextContent(/今の到達\s*15\s*\/90（実施した3種目の合計）/);
     // 未開放の種目は「未実施」と表示し、凡例は前回と重ねる比較のときだけ出す。
     expect(screen.getByRole('img', { name: '5種目の到達レベル' })).toHaveTextContent('未実施');

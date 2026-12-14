@@ -19,9 +19,9 @@ export function LoginPage() {
       <section className={styles.card} aria-labelledby="login-title">
         <div className={styles.brand}>
           <span className={styles.mark} aria-hidden="true">
-            育
+            の
           </span>
-          <span>へやすぽ 育ちマップ</span>
+          <span>へやすぽ のびしろ発見レポート</span>
         </div>
         <p className={styles.eyebrow}>コーチ向けアセスメント・レポートツール</p>
         <h1 id="login-title">コーチとしてログイン</h1>
