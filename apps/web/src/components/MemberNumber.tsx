@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import {
-  MEMBER_NUMBER_BODY_MAX_LENGTH,
+  digitsOfMemberNumberInput,
+  MEMBER_NUMBER_BODY_LENGTH,
+  MEMBER_NUMBER_BODY_PLACEHOLDER,
   MEMBER_NUMBER_PLACEHOLDER,
   MEMBER_NUMBER_PREFIX,
   normalizeMemberNumberBody,
@@ -26,8 +29,10 @@ export function ChildMemberNumber({ memberNumber, className }: { memberNumber: s
 }
 
 /**
- * 会員番号の入力欄。接頭辞（CR）は欄の外に固定で見せ、続きの英数字だけを入力させる。
- * 欄を離れたときに全角・小文字をそろえ、「CR」ごと貼り付けたときは二重にならないよう落とす。
+ * 会員番号の入力欄。接頭辞（CR）は欄の外に固定で見せ、続きの半角数字5桁だけを入力させる。
+ * 数字以外の文字は入らず（全角数字は半角にそろえ、「CR」ごと貼り付けても二重にしない）、6桁目は入れない。
+ * 入力を黙って切り捨てると打ち間違いに気づけないため、入れなかったときはその理由を欄の下に出す。
+ * 日本語入力の変換中は値を書き換えず、確定したときにそろえる。
  */
 export function MemberNumberInput({
   id,
@@ -36,12 +41,25 @@ export function MemberNumberInput({
   invalid = false,
 }: {
   id: string;
-  /** 接頭辞の続きの部分（入力中のそのままの値）。 */
+  /** 接頭辞の続きの部分（半角数字）。 */
   value: string;
   onChange: (value: string) => void;
   invalid?: boolean;
 }) {
   const hintId = `${id}-hint`;
+  const noticeId = `${id}-notice`;
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function accept(raw: string) {
+    const digits = digitsOfMemberNumberInput(raw);
+    if (digits.length > MEMBER_NUMBER_BODY_LENGTH) {
+      setNotice(`会員番号は${MEMBER_NUMBER_BODY_LENGTH}桁です。${MEMBER_NUMBER_BODY_LENGTH}桁より長い入力は受け付けていません。`);
+      return;
+    }
+    setNotice(digits === normalizeMemberNumberBody(raw) || raw === '' ? null : '数字以外は入力できません。半角数字だけを入力してください。');
+    onChange(digits);
+  }
+
   return (
     <>
       <div className={styles.memberNumberInput}>
@@ -49,22 +67,33 @@ export function MemberNumberInput({
         <input
           id={id}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={(event) => onChange(normalizeMemberNumberBody(event.target.value))}
-          // 「CR」ごと貼り付けても切れないよう、接頭辞の分まで受け付ける。
-          maxLength={MEMBER_NUMBER_PREFIX.length + MEMBER_NUMBER_BODY_MAX_LENGTH}
-          placeholder="12345678"
+          onChange={(event) => {
+            // 変換中の文字は触らず、確定（compositionend）か欄を離れたときにそろえる。
+            if (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing) onChange(event.target.value);
+            else accept(event.target.value);
+          }}
+          onCompositionEnd={(event) => accept(event.currentTarget.value)}
+          onBlur={(event) => {
+            accept(event.target.value);
+            setNotice(null);
+          }}
+          // 初期値の「00000」はそのまま上書きできるよう、入ったときに全選択する。
+          onFocus={(event) => event.target.select()}
+          // 桁数の確認は保存前に自分の文言で行う（ブラウザ標準の形式エラーは何を直すかが伝わりにくい）。
+          inputMode="numeric"
+          placeholder={'0'.repeat(MEMBER_NUMBER_BODY_LENGTH)}
           autoComplete="off"
-          autoCapitalize="characters"
           spellCheck={false}
-          aria-describedby={hintId}
+          aria-describedby={notice ? `${hintId} ${noticeId}` : hintId}
           aria-invalid={invalid || undefined}
           required
         />
       </div>
       <small id={hintId} className={styles.memberNumberHint}>
-        予約システム（ChoiceReserve）の会員番号です。「{MEMBER_NUMBER_PREFIX}」に続く英数字を入力してください。兄弟で同じ番号でもかまいません。
+        予約システム（ChoiceReserve）の会員番号です。「{MEMBER_NUMBER_PREFIX}」に続く半角数字{MEMBER_NUMBER_BODY_LENGTH}桁を入力してください（例：{MEMBER_NUMBER_PREFIX}12345）。
+        わからないときは「{MEMBER_NUMBER_BODY_PLACEHOLDER}」のままにして、あとから直せます。兄弟で同じ番号でもかまいません。
       </small>
+      {notice ? <small id={noticeId} className={styles.memberNumberNotice} role="status">{notice}</small> : null}
     </>
   );
 }

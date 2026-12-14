@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import {
   GRADES,
   isValidMemberNumberBody,
+  MEMBER_NUMBER_BODY_PLACEHOLDER,
   MEMBER_NUMBER_FORMAT_MESSAGE,
   memberNumberFromBody,
   monthOfDate,
@@ -28,8 +29,8 @@ export function NewChildPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState('');
-  // 他の台帳と突き合わせるため必須。接頭辞（CR）の続きだけを持つ。
-  const [memberNumberBody, setMemberNumberBody] = useState('');
+  // 他の台帳と突き合わせるため必須。接頭辞（CR）の続きの半角数字5桁だけを持つ。わからないときは仮の 00000 のまま登録できる。
+  const [memberNumberBody, setMemberNumberBody] = useState(MEMBER_NUMBER_BODY_PLACEHOLDER);
   const [memberNumberInvalid, setMemberNumberInvalid] = useState(false);
   const [honorific, setHonorific] = useState<Honorific>('chan');
   const [gender, setGender] = useState<Gender>('unspecified');

@@ -11,6 +11,7 @@ import {
   firstDayOfMonth,
   generateShareCode,
   MASTER_VERSION,
+  MEMBER_NUMBER_BODY_LENGTH,
   MEMBER_NUMBER_PREFIX,
   COPM_SCORE_DEFAULT,
   ENGAGEMENT_AXES,
@@ -39,8 +40,7 @@ import { generateReport } from './report';
 
 const REQUIRED_BACKGROUND_COACH_COUNT = 15;
 const SAMPLE_NAME_PREFIX = 'テスト・';
-const SAMPLE_MEMBER_NUMBER_DIGITS = 8;
-const SAMPLE_MEMBER_NUMBER_LIMIT = 10 ** SAMPLE_MEMBER_NUMBER_DIGITS;
+const SAMPLE_MEMBER_NUMBER_LIMIT = 10 ** MEMBER_NUMBER_BODY_LENGTH;
 const SAMPLE_NAMES = ['あおい', 'いつき', 'うた', 'えま', 'かえで', 'けい', 'こはる', 'さく', 'しおり', 'すばる', 'そら', 'たくみ', 'ちひろ', 'つむぎ', 'とうま', 'なぎ', 'はる', 'ひなた', 'ふうか', 'まこと'];
 const SAMPLE_GOALS = [
   '姿勢を保てる時間を伸ばしたい',
@@ -79,9 +79,9 @@ function randomInt(random: Random, minimum: number, maximumExclusive: number): n
   return minimum + Math.floor(random() * (maximumExclusive - minimum));
 }
 
-/** 予約システムの番号に似せた会員番号（CR＋8桁）。 */
+/** 予約システムの番号に似せた会員番号（CR＋5桁）。 */
 function sampleMemberNumber(random: Random): string {
-  return `${MEMBER_NUMBER_PREFIX}${String(randomInt(random, 0, SAMPLE_MEMBER_NUMBER_LIMIT)).padStart(SAMPLE_MEMBER_NUMBER_DIGITS, '0')}`;
+  return `${MEMBER_NUMBER_PREFIX}${String(randomInt(random, 0, SAMPLE_MEMBER_NUMBER_LIMIT)).padStart(MEMBER_NUMBER_BODY_LENGTH, '0')}`;
 }
 
 function pick<T>(random: Random, values: readonly T[]): T {

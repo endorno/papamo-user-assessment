@@ -71,7 +71,7 @@ export async function onboard(client: TestClient, displayName = 'テストコー
   expect(response.status).toBe(200);
 }
 
-export async function createChild(client: TestClient, name: string, memberNumber = 'CR12345678') {
+export async function createChild(client: TestClient, name: string, memberNumber = 'CR12345') {
   const response = await request(client, '/children', {
     method: 'POST',
     body: JSON.stringify({

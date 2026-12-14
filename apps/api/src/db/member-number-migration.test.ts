@@ -33,8 +33,8 @@ describe('会員番号の追加（0008・0009）', () => {
     const children = await testEnv.DB.prepare('SELECT id, member_number, drive_folder_id, updated_at FROM children ORDER BY id')
       .all<{ id: string; member_number: string; drive_folder_id: string | null; updated_at: string }>();
     expect(children.results).toEqual([
-      { id: 'child-1', member_number: 'CR00000000', drive_folder_id: null, updated_at: now },
-      { id: 'child-2', member_number: 'CR00000000', drive_folder_id: null, updated_at: now },
+      { id: 'child-1', member_number: 'CR00000', drive_folder_id: null, updated_at: now },
+      { id: 'child-2', member_number: 'CR00000', drive_folder_id: null, updated_at: now },
     ]);
     // コーチのフォルダはそのまま使う（名前の決まりを変えていないため）。
     const coach = await testEnv.DB.prepare('SELECT drive_folder_id FROM coaches').first<{ drive_folder_id: string }>();

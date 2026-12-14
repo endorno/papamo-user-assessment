@@ -35,23 +35,48 @@ describe('共通UI', () => {
   });
 
   it('会員番号は名前の横に出し、読み上げでは「会員番号」と添える。仮の番号には印を付ける', () => {
-    const { container } = render(<ChildMemberNumber memberNumber="CR12345678" />);
-    expect(container).toHaveTextContent('会員番号 CR12345678');
+    const { container } = render(<ChildMemberNumber memberNumber="CR12345" />);
+    expect(container).toHaveTextContent('会員番号 CR12345');
     cleanup();
-    render(<ChildMemberNumber memberNumber="CR00000000" />);
+    render(<ChildMemberNumber memberNumber="CR00000" />);
     expect(screen.getByText('（仮）')).toBeInTheDocument();
-    expect(screen.getByText('CR00000000', { exact: false })).toHaveAttribute('title', expect.stringContaining('仮の会員番号'));
+    expect(screen.getByText('CR00000', { exact: false })).toHaveAttribute('title', expect.stringContaining('仮の会員番号'));
   });
 
-  it('会員番号の入力欄は「CR」を欄の外に固定し、欄を離れたときに全角・小文字と貼り付けた「CR」をそろえる', () => {
+  it('会員番号の入力欄は「CR」を欄の外に固定し、半角数字5桁に絞る（全角はそろえ、貼り付けた「CR」は落とす）', () => {
     const onChange = vi.fn();
     render(<><label htmlFor="member-number">会員番号</label><MemberNumberInput id="member-number" value="" onChange={onChange} /></>);
     const input = screen.getByLabelText('会員番号');
     expect(input).toBeRequired();
-    fireEvent.change(input, { target: { value: 'ｃｒ１２３ab' } });
-    expect(onChange).toHaveBeenLastCalledWith('ｃｒ１２３ab');
-    fireEvent.blur(input, { target: { value: 'ｃｒ１２３ab' } });
-    expect(onChange).toHaveBeenLastCalledWith('123AB');
+    expect(input).toHaveAttribute('inputmode', 'numeric');
+    expect(screen.getByText('CR')).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('半角数字5桁'));
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('00000'));
+
+    fireEvent.change(input, { target: { value: '１２３４５' } });
+    expect(onChange).toHaveBeenLastCalledWith('12345');
+    fireEvent.change(input, { target: { value: 'ｃｒ12345' } });
+    expect(onChange).toHaveBeenLastCalledWith('12345');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('会員番号の入力欄は数字以外と6桁目を受け付けず、理由を欄の下に出す', () => {
+    const onChange = vi.fn();
+    render(<><label htmlFor="member-number">会員番号</label><MemberNumberInput id="member-number" value="1234" onChange={onChange} /></>);
+    const input = screen.getByLabelText('会員番号');
+
+    fireEvent.change(input, { target: { value: '1234a' } });
+    expect(onChange).toHaveBeenLastCalledWith('1234');
+    expect(screen.getByRole('status')).toHaveTextContent('数字以外は入力できません');
+
+    onChange.mockClear();
+    fireEvent.change(input, { target: { value: '123456' } });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('5桁より長い入力は受け付けていません');
+
+    // 欄を離れたら案内を消す。
+    fireEvent.blur(input);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('破壊操作の確認はモーダルダイアログで行う', () => {

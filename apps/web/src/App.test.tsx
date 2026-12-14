@@ -201,7 +201,7 @@ describe('担当の子ども一覧', () => {
   });
 
   it('同じお名前のお子さまは、名前の横の会員番号の一部でしぼり込め、同じ番号の兄弟はどちらも残る', async () => {
-    const memberNumbers = ['CR12345678', 'CR87654321', 'CR12345678'];
+    const memberNumbers = ['CR12345', 'CR87654321', 'CR12345'];
     const many = Array.from({ length: 9 }, (_, index) => ({
       ...settledChild,
       id: `child-${index}`,
@@ -216,7 +216,7 @@ describe('担当の子ども一覧', () => {
     const settled = screen.getByRole('region', { name: '次の予定まで余裕あり' });
     expect(within(settled).getAllByText('そうた')).toHaveLength(1);
     expect(within(settled).getByText('ゆうた')).toBeInTheDocument();
-    expect(within(settled).getAllByText('CR12345678', { exact: false })).toHaveLength(2);
+    expect(within(settled).getAllByText('CR12345', { exact: false })).toHaveLength(2);
     expect(within(settled).queryByText('CR87654321', { exact: false })).not.toBeInTheDocument();
   });
 

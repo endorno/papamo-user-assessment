@@ -35,15 +35,17 @@ describe('アセスメント入力スキーマ', () => {
       honorific: 'san',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     })).toMatchObject({ gender: 'unspecified' });
   });
 
-  it('子ども登録では会員番号が必須で、英数字に全角・小文字が混ざってもそろえて受け付ける', () => {
+  it('子ども登録では会員番号が必須で、「CR」＋半角数字5桁だけを受け付け、全角・小文字はそろえる', () => {
     const input = { name: 'ひなた', honorific: 'san', gradeCode: 'e1', joinedMonth: '2026-09' };
     expect(childCreateRequestSchema.safeParse(input).success).toBe(false);
-    expect(childCreateRequestSchema.parse({ ...input, memberNumber: 'ｃｒ００１２' })).toMatchObject({ memberNumber: 'CR0012' });
+    expect(childCreateRequestSchema.parse({ ...input, memberNumber: 'ｃｒ００１２３' })).toMatchObject({ memberNumber: 'CR00123' });
     expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR12-34' }).success).toBe(false);
+    expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR0012' }).success).toBe(false);
+    expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR12345678' }).success).toBe(false);
     expect(childPatchRequestSchema.parse({})).toEqual({});
     expect(childPatchRequestSchema.safeParse({ memberNumber: '12345678' }).success).toBe(false);
   });
@@ -54,7 +56,7 @@ describe('アセスメント入力スキーマ', () => {
       honorific: 'none',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     }).success).toBe(false);
 
     expect(childCreateRequestSchema.parse({
@@ -63,7 +65,7 @@ describe('アセスメント入力スキーマ', () => {
       gender: 'girl',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     })).toMatchObject({ honorific: 'kun', gender: 'girl' });
   });
 
@@ -73,7 +75,7 @@ describe('アセスメント入力スキーマ', () => {
       honorific: 'chan',
       gradeCode: 'e1',
       joinedMonth: '2026-13',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     }).success).toBe(false);
 
     expect(childCreateRequestSchema.safeParse({
@@ -81,7 +83,7 @@ describe('アセスメント入力スキーマ', () => {
       honorific: 'chan',
       gradeCode: 'e1',
       joinedMonth: '2026-09-01',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     }).success).toBe(false);
 
     expect(assessmentPatchRequestSchema.safeParse({

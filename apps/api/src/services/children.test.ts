@@ -37,7 +37,7 @@ async function createFixture(name: string) {
     gender: 'unspecified',
     gradeCode: 'k2',
     joinedMonth: '2026-01',
-    memberNumber: 'CR12345678',
+    memberNumber: 'CR12345',
   });
   return { coach, child };
 }
@@ -74,7 +74,7 @@ describe('子ども管理サービス', () => {
       gender: 'unspecified',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
 
     const joined = await importChild(testEnv, memberId, created.shareCode);
@@ -104,7 +104,7 @@ describe('子ども管理サービス', () => {
       gender: 'unspecified',
       gradeCode: 'e2',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
     await importChild(testEnv, memberId, child.shareCode);
 
@@ -125,7 +125,7 @@ describe('子ども管理サービス', () => {
       gender: 'unspecified',
       gradeCode: 'k3',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
 
     await setArchiveState(testEnv, child.id, true);
@@ -151,7 +151,7 @@ describe('子ども管理サービス', () => {
       gender: 'unspecified',
       gradeCode: 'k1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
     const draftingChild = await createChild(testEnv, coach.id, {
       name: 'なお',
@@ -159,7 +159,7 @@ describe('子ども管理サービス', () => {
       gender: 'unspecified',
       gradeCode: 'j1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
     const member = await upsertCoach(testEnv, {
       id: crypto.randomUUID(),
@@ -179,7 +179,7 @@ describe('子ども管理サービス', () => {
   it('一覧に下書きのIDを載せ、期限超過が大きい子どもを先に並べる', async () => {
     const coachId = crypto.randomUUID();
     await upsertCoach(testEnv, { id: coachId, email: `${coachId}@example.com` });
-    const base = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-01', memberNumber: 'CR12345678' };
+    const base = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-01', memberNumber: 'CR12345' };
     const drafting = await createChild(testEnv, coachId, { ...base, name: 'あさひ' });
     const slightlyOverdue = await createChild(testEnv, coachId, { ...base, name: 'いおり' });
     const longOverdue = await createChild(testEnv, coachId, { ...base, name: 'うみ' });
@@ -289,7 +289,7 @@ describe('子ども管理サービス', () => {
   it(`担当は${MAX_ACTIVE_CHILDREN_PER_COACH}名まで。上限でも一覧を取得でき、アーカイブすれば空きができる`, async () => {
     const coach = await upsertCoach(testEnv, { id: crypto.randomUUID(), email: `${crypto.randomUUID()}@example.com` });
     const otherOwner = await upsertCoach(testEnv, { id: crypto.randomUUID(), email: `${crypto.randomUUID()}@example.com` });
-    const input = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-01', memberNumber: 'CR12345678' };
+    const input = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-01', memberNumber: 'CR12345' };
     const shared = await createChild(testEnv, otherOwner.id, { ...input, name: '共有される子' });
     const created = [];
     for (let index = 0; index < MAX_ACTIVE_CHILDREN_PER_COACH; index += 1) {

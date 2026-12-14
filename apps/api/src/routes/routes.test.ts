@@ -195,7 +195,7 @@ describe('API ルート結合', () => {
         gender: 'girl',
         gradeCode: 'e1',
         joinedMonth: '2026-09',
-        memberNumber: 'CR12345678',
+        memberNumber: 'CR12345',
       }),
     });
     expect(createResponse.status).toBe(201);
@@ -285,25 +285,33 @@ describe('API ルート結合', () => {
     expect(draftDeletion.status).toBe(204);
   });
 
-  it('会員番号は登録で必須にし、英数字だけを受け付け、あとから直せる', async () => {
+  it('会員番号は登録で必須にし、「CR」＋半角数字5桁だけを受け付け、あとから直せる', async () => {
     const client = await createTestClient();
     await onboard(client);
     const input = { name: 'かい', honorific: 'kun', gradeCode: 'e1', joinedMonth: '2026-09' };
-    for (const body of [input, { ...input, memberNumber: '12345678' }, { ...input, memberNumber: 'CR1234-5678' }]) {
+    for (const body of [
+      input,
+      { ...input, memberNumber: '12345' },
+      { ...input, memberNumber: 'CR1234' },
+      { ...input, memberNumber: 'CR123456' },
+      { ...input, memberNumber: 'CR12345678' },
+      { ...input, memberNumber: 'CR1234A' },
+    ]) {
       const response = await request(client, '/children', { method: 'POST', body: JSON.stringify(body) });
       expect(response.status).toBe(400);
     }
 
     // 全角・小文字で届いてもそろえて保存する。
-    const created = await request(client, '/children', { method: 'POST', body: JSON.stringify({ ...input, memberNumber: 'ｃｒ１２３ab' }) });
+    const created = await request(client, '/children', { method: 'POST', body: JSON.stringify({ ...input, memberNumber: 'ｃｒ０１２３４' }) });
     expect(created.status).toBe(201);
     const child = childResponseSchema.parse(await created.json()).child;
-    expect(child.memberNumber).toBe('CR123AB');
+    expect(child.memberNumber).toBe('CR01234');
 
     expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR' }) })).status).toBe(400);
-    const patched = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR87654321' }) });
+    expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR0000000' }) })).status).toBe(400);
+    const patched = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR87654' }) });
     expect(patched.status).toBe(200);
-    expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe('CR87654321');
+    expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe('CR87654');
   });
 
   it('存在しない年月とマスタ外のつまずきを400で拒否する', async () => {
@@ -316,7 +324,7 @@ describe('API ルート結合', () => {
         honorific: 'san',
         gradeCode: 'e1',
         joinedMonth: '2026-13',
-        memberNumber: 'CR12345678',
+        memberNumber: 'CR12345',
       }),
     });
     expect(invalidChild.status).toBe(400);
@@ -366,7 +374,7 @@ describe('API ルート結合', () => {
 
     const createResponse = await request(client, '/children', {
       method: 'POST',
-      body: JSON.stringify({ name: '上限超え', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-09', memberNumber: 'CR12345678' }),
+      body: JSON.stringify({ name: '上限超え', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-09', memberNumber: 'CR12345' }),
     });
     expect(createResponse.status).toBe(409);
     await expect(createResponse.json()).resolves.toMatchObject({

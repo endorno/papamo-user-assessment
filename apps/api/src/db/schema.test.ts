@@ -29,7 +29,7 @@ describe('D1データ制約', () => {
       gender: 'unspecified',
       gradeCode: 'e1',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
     const now = new Date().toISOString();
 
@@ -67,7 +67,7 @@ describe('D1データ制約', () => {
     }
   });
 
-  it('会員番号を入れずに作った行（列を足す前のお子さま）には仮の番号が入り、兄弟の重複も入れられる', async () => {
+  it('会員番号を入れずに作った行には仮の番号 CR00000 が入り、兄弟の重複も入れられる', async () => {
     const coach = await upsertCoach(testEnv, {
       id: crypto.randomUUID(),
       email: `${crypto.randomUUID()}@example.com`,
@@ -81,12 +81,12 @@ describe('D1データ制約', () => {
       ) VALUES (?, 'AAAABBBB', 'CCCCDDDD', ?, '既存', 'chan', 'unspecified', 'k2', 2026, '2026-09', 0, ?, ?)
     `).bind(id, coach.id, now, now).run();
     const stored = await testEnv.DB.prepare('SELECT member_number FROM children WHERE id = ?').bind(id).first<{ member_number: string }>();
-    expect(stored?.member_number).toBe('CR00000000');
+    expect(stored?.member_number).toBe('CR00000');
 
-    const input = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-09', memberNumber: 'CR55550000' };
+    const input = { honorific: 'chan' as const, gender: 'unspecified' as const, gradeCode: 'k2' as const, joinedMonth: '2026-09', memberNumber: 'CR55550' };
     const sister = await createChild(testEnv, coach.id, { ...input, name: 'あね' });
     const brother = await createChild(testEnv, coach.id, { ...input, name: 'おとうと' });
-    expect([sister.memberNumber, brother.memberNumber]).toEqual(['CR55550000', 'CR55550000']);
+    expect([sister.memberNumber, brother.memberNumber]).toEqual(['CR55550', 'CR55550']);
   });
 
   it('子どもごとの下書き1件をDBで保証する', async () => {
@@ -100,7 +100,7 @@ describe('D1データ制約', () => {
       gender: 'unspecified',
       gradeCode: 'k2',
       joinedMonth: '2026-09',
-      memberNumber: 'CR12345678',
+      memberNumber: 'CR12345',
     });
     const assessment = await createAssessment(testEnv, child.id, coach.id, false);
     const id = crypto.randomUUID();

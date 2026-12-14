@@ -308,6 +308,13 @@
   font-size: 0.82rem;
 }
 
+/* 入力を受け付けなかった理由。色だけに頼らず、文でも伝える。 */
+.memberNumberNotice {
+  color: var(--orange-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
 /* --- コーチの表示名（「コーチ」は欄の外に固定で添える） --- */
 
 .coachNameInput {

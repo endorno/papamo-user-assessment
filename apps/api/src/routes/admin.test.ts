@@ -305,17 +305,17 @@ describe('管理画面の API', () => {
     await onboard(owner, 'けんさく');
     await onboard(member, 'みつける');
     await onboard(admin, '事務局');
-    const target = await createChild(owner, 'さがしもの', 'CR11112222');
-    const other = await createChild(owner, 'べつのこ', 'CR33334444');
+    const target = await createChild(owner, 'さがしもの', 'CR11112');
+    const other = await createChild(owner, 'べつのこ', 'CR33334');
     // 兄弟で会員番号が同じことがある。
-    await createChild(owner, 'きょうだい', 'CR11112222');
+    await createChild(owner, 'きょうだい', 'CR11112');
     await request(member, '/children/import', { method: 'POST', body: JSON.stringify({ code: target.shareCode }) });
     const mine = { coach: owner.coachId };
 
     expect(namesOf(await adminList(admin, { ...mine, q: 'がしも' }))).toEqual(['さがしもの']);
     // 会員番号は一部一致で、大文字・小文字と全角・半角を問わない。同じ番号の兄弟はどちらも出す。
     expect(namesOf(await adminList(admin, { ...mine, q: 'cr1111', sort: 'name' }))).toEqual(['きょうだい', 'さがしもの']);
-    expect(namesOf(await adminList(admin, { ...mine, q: '３４４' }))).toEqual(['べつのこ']);
+    expect(namesOf(await adminList(admin, { ...mine, q: '３３３' }))).toEqual(['べつのこ']);
     // 内部のIDでは探さない。
     expect((await adminList(admin, { ...mine, q: target.id })).total).toBe(0);
     // 共有コードは「-」と大文字・小文字を問わず、4文字から探す。

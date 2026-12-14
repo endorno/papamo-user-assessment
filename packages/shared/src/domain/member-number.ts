@@ -1,19 +1,22 @@
 /*
- * 会員番号（他の台帳と突き合わせるための外部ID）。いまは予約システム（ChoiceReserve）の番号で、「CR」に英数字が続く。
- * 将来は内製の基盤システムのIDに切り替える想定なので、保存は接頭辞まで含めた全体で持ち、接頭辞の決まりはここに集める。
+ * 会員番号（他の台帳と突き合わせるための外部ID）。いまは予約システム（ChoiceReserve）の番号で、「CR」に半角数字5桁が続く（仕様。2026-12-15）。
+ * 将来は内製の基盤システムのIDに切り替える想定なので、保存は接頭辞まで含めた全体で持ち、接頭辞と桁数の決まりはここに集める。
  * 兄弟で同じ番号を使うことがあるため、重複は許す。
  */
 
 /** いまの会員番号の接頭辞。入力欄では欄の外に固定で見せ、続きだけを入力させる。 */
 export const MEMBER_NUMBER_PREFIX = 'CR';
 
-/** 接頭辞に続く部分の最大文字数。 */
-export const MEMBER_NUMBER_BODY_MAX_LENGTH = 20;
+/** 接頭辞に続く半角数字の桁数（固定）。 */
+export const MEMBER_NUMBER_BODY_LENGTH = 5;
 
-/** 会員番号を入れる前に登録していたお子さまに一律で入れた仮の番号（マイグレーション 0008）。 */
-export const MEMBER_NUMBER_PLACEHOLDER = 'CR00000000';
+/** 番号がわからないときに入れる、接頭辞の続きの仮の値。登録欄の既定値でもある。 */
+export const MEMBER_NUMBER_BODY_PLACEHOLDER = '0'.repeat(MEMBER_NUMBER_BODY_LENGTH);
 
-const MEMBER_NUMBER_BODY_PATTERN = new RegExp(`^[0-9A-Z]{1,${MEMBER_NUMBER_BODY_MAX_LENGTH}}$`);
+/** 会員番号を入れる前に登録していたお子さまや、番号がわからないお子さまに入れる仮の番号（マイグレーション 0010）。 */
+export const MEMBER_NUMBER_PLACEHOLDER = `${MEMBER_NUMBER_PREFIX}${MEMBER_NUMBER_BODY_PLACEHOLDER}`;
+
+const MEMBER_NUMBER_BODY_PATTERN = new RegExp(`^[0-9]{${MEMBER_NUMBER_BODY_LENGTH}}$`);
 
 /** 全角の英数字を半角に、小文字を大文字にそろえ、空白を落とす。 */
 export function normalizeMemberNumber(value: string): string {
@@ -22,11 +25,19 @@ export function normalizeMemberNumber(value: string): string {
 
 /**
  * 入力欄（接頭辞の続き）の値をそろえる。番号を「CR」ごと貼り付けても二重にならないよう、先頭の「CR」は落とす。
- * 英数字以外は残し、isValidMemberNumberBody で知らせる（黙って消すと、打ち間違いに気づけないため）。
+ * 数字以外はここでは残す（保存前の確認 isValidMemberNumberBody で止める）。入力中に消すのは digitsOfMemberNumberInput。
  */
 export function normalizeMemberNumberBody(value: string): string {
   const normalized = normalizeMemberNumber(value);
   return normalized.startsWith(MEMBER_NUMBER_PREFIX) ? normalized.slice(MEMBER_NUMBER_PREFIX.length) : normalized;
+}
+
+/**
+ * 入力欄に打った・貼り付けた値から、半角数字だけを取り出す（全角数字は半角にそろえ、「CR」・空白・ハイフンなどは落とす）。
+ * 数字5桁に絞るための入力中の整形で、桁数の確認は呼び出し側（isValidMemberNumberBody）で行う。
+ */
+export function digitsOfMemberNumberInput(value: string): string {
+  return normalizeMemberNumberBody(value).replace(/[^0-9]/g, '');
 }
 
 export function isValidMemberNumberBody(body: string): boolean {
@@ -48,7 +59,7 @@ export function isValidMemberNumber(value: string): boolean {
   return value.startsWith(MEMBER_NUMBER_PREFIX) && isValidMemberNumberBody(value.slice(MEMBER_NUMBER_PREFIX.length));
 }
 
-export const MEMBER_NUMBER_FORMAT_MESSAGE = `会員番号は「${MEMBER_NUMBER_PREFIX}」に続けて英数字${MEMBER_NUMBER_BODY_MAX_LENGTH}文字以内で入力してください。`;
+export const MEMBER_NUMBER_FORMAT_MESSAGE = `会員番号は「${MEMBER_NUMBER_PREFIX}」に続く半角数字${MEMBER_NUMBER_BODY_LENGTH}桁で入力してください。`;
 
 /**
  * しぼり込みの入力が会員番号の一部に当たるか（「1234」でも「cr1234」でも当てる）。
