@@ -90,7 +90,7 @@ export function MemberNumberInput({
         />
       </div>
       <small id={hintId} className={styles.memberNumberHint}>
-        予約システム（ChoiceReserve）の会員番号です。「{MEMBER_NUMBER_PREFIX}」に続く半角数字{MEMBER_NUMBER_BODY_LENGTH}桁を入力してください（例：{MEMBER_NUMBER_PREFIX}12345）。
+        該当する会員様の{MEMBER_NUMBER_PREFIX}会員番号を、半角数字{MEMBER_NUMBER_BODY_LENGTH}桁で入力してください。
         わからないときは「{MEMBER_NUMBER_BODY_PLACEHOLDER}」のままにして、あとから直せます。兄弟で同じ番号でもかまいません。
       </small>
       {notice ? <small id={noticeId} className={styles.memberNumberNotice} role="status">{notice}</small> : null}
