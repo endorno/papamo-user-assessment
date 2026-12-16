@@ -153,7 +153,13 @@ function stageDemandSentence(demand: string) {
  * Googleドライブへの保存状態。保存は画面を開いたときに自動で始まり、ほかの画面へ移っても続く（DriveSaveProvider）。
  * ここでは進み具合・結果・再試行を示す。保存し終えるのを見届けたときだけ、完了の印を動かす。
  */
-function DriveStatus({ drive, task, onRetry }: { drive: ReportDrive; task: DriveSaveTask | undefined; onRetry: () => void }) {
+function DriveStatus({ drive, task, folderPath, onRetry }: {
+  drive: ReportDrive;
+  task: DriveSaveTask | undefined;
+  /** フォルダを開く画面（開くたびにフォルダをそろえる）。 */
+  folderPath: string | null;
+  onRetry: () => void;
+}) {
   if (task?.status === 'failed') {
     return (
       <div className={`${styles.driveStatus} ${styles.driveStatusFailed}`} role="alert" data-print-hidden>
@@ -181,7 +187,7 @@ function DriveStatus({ drive, task, onRetry }: { drive: ReportDrive; task: Drive
     <div className={styles.driveStatus} role="status" data-print-hidden>
       <DriveSaveDoneMark animate={task?.status === 'saved'} />
       <p>保護者向け・コーチ向けのPDFをGoogleドライブに保存しました{drive.savedAt ? `（${formatJapaneseDateTime(drive.savedAt)}）` : ''}。</p>
-      {drive.folderUrl ? <a className={styles.textLink} href={drive.folderUrl} target="_blank" rel="noopener noreferrer">フォルダを開く</a> : null}
+      {folderPath ? <a className={styles.textLink} href={folderPath} target="_blank" rel="noopener noreferrer">フォルダを開く</a> : null}
     </div>
   );
 }
@@ -340,7 +346,9 @@ export function ReportPage() {
               )}
             </div>
           </div>
-          {currentDrive ? <DriveStatus drive={currentDrive} task={driveTask} onRetry={saveToDrive} /> : null}
+          {currentDrive ? (
+            <DriveStatus drive={currentDrive} task={driveTask} folderPath={childId ? `/children/${childId}/drive` : null} onRetry={saveToDrive} />
+          ) : null}
           {viewingAsAdmin ? (
             <div className={styles.adminViewNotice} role="status" data-print-hidden>
               <strong>管理者として閲覧しています</strong>

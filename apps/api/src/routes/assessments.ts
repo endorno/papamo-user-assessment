@@ -23,7 +23,7 @@ import {
   patchAssessment,
   revertAssessment,
 } from '../services/assessments';
-import { GoogleDriveError, type DriveConnection } from '../services/google-drive';
+import { driveFailureMessage, type DriveConnection } from '../services/google-drive';
 import { assertReportSavable, reportDriveStatusOf, saveReportPdfs } from '../services/report-drive';
 
 export const assessmentsRoutes = new Hono<{
@@ -256,9 +256,7 @@ async function saveReportToDrive(
       return;
     }
     logInternalError(context, caught, 'report.drive.save');
-    const message = caught instanceof GoogleDriveError && caught.status === 403
-      ? 'Googleドライブの保存先に書き込めませんでした。管理者に共有ドライブの設定を確認してもらってください。'
-      : 'Googleドライブに保存できませんでした。少し待ってからもう一度お試しください。';
+    const message = driveFailureMessage(caught, 'Googleドライブに保存できませんでした。少し待ってからもう一度お試しください。');
     send({ type: 'error', error: { code: 'internal', message } });
   }
 }

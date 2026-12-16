@@ -909,6 +909,21 @@
   gap: 10px;
 }
 
+/* 子どもページのGoogleドライブのリンクと、取り込んだコーチ向けの一言。 */
+.driveFolderLink {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+}
+
+.driveFolderLink small {
+  max-width: 260px;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+
 .sectionHeader {
   display: flex;
   align-items: center;
@@ -1382,6 +1397,15 @@
 
   .headerActions {
     align-items: stretch;
+  }
+
+  .driveFolderLink {
+    align-items: flex-start;
+  }
+
+  .driveFolderLink small {
+    max-width: none;
+    text-align: left;
   }
 
   .strategyList {

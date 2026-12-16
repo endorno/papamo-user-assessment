@@ -19,6 +19,7 @@ const ChildPage = lazy(() => import('./pages/ChildPage').then((module) => ({ def
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage').then((module) => ({ default: module.AssessmentPage })));
 const ReportPage = lazy(() => import('./pages/ReportPage').then((module) => ({ default: module.ReportPage })));
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
+const DriveFolderPage = lazy(() => import('./pages/DriveFolderPage').then((module) => ({ default: module.DriveFolderPage })));
 const AdminChildrenPage = lazy(() => import('./pages/AdminChildrenPage').then((module) => ({ default: module.AdminChildrenPage })));
 const AdminChildPage = lazy(() => import('./pages/AdminChildPage').then((module) => ({ default: module.AdminChildPage })));
 const AdminCoachesPage = lazy(() => import('./pages/AdminCoachesPage').then((module) => ({ default: module.AdminCoachesPage })));
@@ -191,6 +192,9 @@ export function App() {
               <Route path="/children/:id" element={<ChildPage />} />
               <Route path="/assessments/:id" element={<AssessmentPage />} />
               <Route path="/reports/:id" element={<ReportPage />} />
+              {/* Googleドライブのフォルダを、開くたびにそろえてから開く（新しいタブで開く）。 */}
+              <Route path="/children/:id/drive" element={<DriveFolderPage />} />
+              <Route path="/drive" element={<DriveFolderPage />} />
               <Route element={<AdminOnly />}>
                 <Route path="/admin" element={<AdminChildrenPage />} />
                 <Route path="/admin/coaches" element={<AdminCoachesPage />} />

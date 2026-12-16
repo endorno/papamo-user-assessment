@@ -331,6 +331,11 @@ export function ChildPage() {
       <p>次回の目安：{formatJapaneseDate(nextDueDate(latestCompleted.assessedOn))}ごろ</p>
     </>
   ) : null;
+  // 登録時に作ったGoogleドライブのフォルダも、削除と一緒にゴミ箱へ移る（ふつうは空だが、手で入れたファイルも消える）。
+  const deleteDetail = child.driveFolderUrl ? (
+    <p>Googleドライブのこのお子さまのフォルダもゴミ箱へ移します。フォルダに入れたファイルがあれば一緒に移るので、残したいものは先に別の場所へ移してください。</p>
+  ) : null;
+  const confirmDetail = confirmAction === 'start' ? startDetail : confirmAction === 'delete' ? deleteDetail : null;
 
   return (
     <div className={styles.pageFrame}>
@@ -372,8 +377,16 @@ export function ChildPage() {
                 <button className={styles.secondaryButton} type="button" onClick={() => void restore()} disabled={busy}>アーカイブから復元</button>
               ) : null}
               {latestCompleted?.reportAvailable ? <Link className={styles.textLink} to={`/reports/${latestCompleted.id}`}>最新のレポート</Link> : null}
-              {/* 取り込んだだけのコーチにも出す。権限がなければ Drive の画面でオーナーや管理者にアクセスをリクエストできる。 */}
-              {child.driveFolderUrl ? <a className={styles.textLink} href={child.driveFolderUrl} target="_blank" rel="noopener noreferrer">Googleドライブのフォルダ</a> : null}
+              {/*
+                * Drive のリンクを直接置かず、開くたびにフォルダをそろえる画面を通す（裏の処理が失敗していても、ここで直る）。
+                * 取り込んだだけのコーチにも出す。フォルダはオーナーのフォルダの下にあり共有されていないことがあるので、一言添える。
+                */}
+              {me?.driveEnabled ? (
+                <div className={styles.driveFolderLink}>
+                  <a className={styles.textLink} href={`/children/${child.id}/drive`} target="_blank" rel="noopener noreferrer">Googleドライブのフォルダ</a>
+                  {child.role === 'owner' ? null : <small>オーナーのフォルダにあるため、開けないときはオーナーか管理者に共有を頼んでください。</small>}
+                </div>
+              ) : null}
             </div>
           </header>
 
@@ -597,7 +610,7 @@ export function ChildPage() {
             title={confirmation?.title ?? ''}
             message={confirmation?.message ?? ''}
             confirmLabel={confirmation?.label ?? ''}
-            detail={confirmAction === 'start' ? startDetail : null}
+            detail={confirmDetail}
             secondary={confirmAction === 'start' && latestCompleted ? {
               label: '前回の入力を修正する',
               onClick: () => {

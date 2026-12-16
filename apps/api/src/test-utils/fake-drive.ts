@@ -1,5 +1,7 @@
 import { GoogleDriveError, type DriveClient, type DriveConnection } from '../services/google-drive';
 
+export type FakeDriveOperation = 'get' | 'createFolder' | 'update' | 'shareAsReader' | 'createPdf' | 'replacePdf' | 'trash';
+
 export interface FakeDriveItem {
   id: string;
   name: string;
@@ -15,6 +17,15 @@ export class FakeDrive implements DriveClient {
   readonly items = new Map<string, FakeDriveItem>();
   readonly shares: { id: string; email: string }[] = [];
   failWith: GoogleDriveError | null = null;
+  /** 操作ごとに失敗させる（ほかの操作は通す）。 */
+  readonly failOn = new Map<FakeDriveOperation, GoogleDriveError>();
+  /**
+   * 操作の直前に呼ぶ。同時に動いた別の処理を割り込ませるのに使う（DB を書き換える、先に同じ変更を済ませる、など）。
+   * 投げたエラーはその操作の失敗になる。
+   */
+  beforeOperation: ((operation: FakeDriveOperation, id: string | null) => void | Promise<void>) | null = null;
+  /** API を呼んだ回数（Drive に触れないことを確かめるため）。 */
+  calls = 0;
   private sequence = 0;
 
   constructor() {
@@ -26,9 +37,12 @@ export class FakeDrive implements DriveClient {
   }
 
   /** 同時実行のテストで処理が交互に進むよう、毎回いったん譲る。 */
-  private async step() {
+  private async step(operation: FakeDriveOperation, id: string | null = null) {
+    this.calls += 1;
     await new Promise((resolve) => setTimeout(resolve, 0));
-    if (this.failWith) throw this.failWith;
+    await this.beforeOperation?.(operation, id);
+    const failure = this.failWith ?? this.failOn.get(operation);
+    if (failure) throw failure;
   }
 
   private isTrashed(item: FakeDriveItem): boolean {
@@ -55,18 +69,18 @@ export class FakeDrive implements DriveClient {
   }
 
   async get(id: string) {
-    await this.step();
+    await this.step('get', id);
     const item = this.items.get(id);
     return item ? { id: item.id, name: item.name, parents: [...item.parents], trashed: this.isTrashed(item) } : null;
   }
 
   async createFolder(name: string, parentId: string) {
-    await this.step();
+    await this.step('createFolder', parentId);
     return this.add(name, 'folder', parentId);
   }
 
   async update(id: string, changes: { name?: string; moveTo?: string; moveFrom?: string[] }) {
-    await this.step();
+    await this.step('update', id);
     const item = this.items.get(id);
     if (!item) throw new GoogleDriveError('update', 404, 'notFound');
     if (changes.name !== undefined) item.name = changes.name;
@@ -76,17 +90,17 @@ export class FakeDrive implements DriveClient {
   }
 
   async shareAsReader(id: string, email: string) {
-    await this.step();
+    await this.step('shareAsReader', id);
     this.shares.push({ id, email });
   }
 
   async createPdf(name: string, parentId: string, pdf: Uint8Array) {
-    await this.step();
+    await this.step('createPdf', parentId);
     return this.add(name, 'pdf', parentId, pdf);
   }
 
   async replacePdf(id: string, name: string, pdf: Uint8Array) {
-    await this.step();
+    await this.step('replacePdf', id);
     const item = this.items.get(id);
     if (!item) return false;
     item.name = name;
@@ -96,7 +110,7 @@ export class FakeDrive implements DriveClient {
   }
 
   async trash(id: string) {
-    await this.step();
+    await this.step('trash', id);
     const item = this.items.get(id);
     if (item) item.trashed = true;
   }

@@ -15,12 +15,15 @@ import { describeError } from '../http/errors';
 import type { Env } from '../env';
 import { AssessmentServiceError } from './assessments';
 import { requireMembership } from './children';
-import { driveFileUrl, driveFolderUrl, GoogleDriveError, type DriveConnection } from './google-drive';
+import { driveFileUrl, driveFolderUrl, GoogleDriveError, type DriveConnection, type DriveItem } from './google-drive';
 
 /*
  * レポートPDFを Googleドライブ（共有ドライブ）に保存する。
  *   保存先のフォルダ / {コーチ名}（メール） / {会員番号}_{子ども名} / {会員番号}_のびしろ発見レポート_…_第N回.pdf（保護者向け・コーチ用）
- * お子さまのフォルダはオーナーのコーチフォルダの下に置き、オーナーが移ったら移動する。
+ * お子さまのフォルダはオーナーのコーチフォルダの下に置き、登録したときに作る（syncChildFolder）。オーナーが移ったら移動し、
+ * 名前を直したら合わせ（どれも応答の後に裏で行い、失敗は記録だけ）、最初のレポートの前に削除するときは先にゴミ箱へ移す。
+ * 裏の処理が失敗しても、コーチがフォルダのリンクを開いたとき（openChildFolder）とPDFを保存するときに、同じそろえ直し
+ * （ensureChildFolder）がかかって直る。登録時に作れなかった（それ以前に登録した）お子さまも、そこで作る。
  * 会員番号を入れる前の名前（{子ども名}_{短縮ID}）のフォルダは名前を変えずに残し、次の保存から新しいフォルダを作った
  * （マイグレーション 0009 で記録を外した）。そこに残ったPDFは上書きせず、新しいフォルダに作り直す（saveReportPdfs）。
  * コーチには自分のフォルダの閲覧権限だけをアプリが付ける。SV・代行のコーチへの共有は Drive 上で手動で行う。
@@ -69,19 +72,48 @@ async function adopt(
   return winner;
 }
 
-/** 失敗しても本体の処理は続けるもの（共有・移動）を、個人情報を含めずに記録する。 */
-function logDriveFailure(operation: string, ids: Record<string, string>, caught: unknown) {
+/** Drive の失敗を、個人情報を含めずに記録する（ID と操作の名前だけ）。 */
+export function logDriveFailure(operation: string, ids: Record<string, string>, caught: unknown) {
   console.error(JSON.stringify({ event: 'google_drive_failed', operation, ...ids, error: describeError(caught) }));
 }
 
-async function ensureCoachFolder(env: Env, drive: DriveConnection, coach: CoachRow): Promise<string> {
+/**
+ * 名前の変更・移動を送る。同じ変更を同時に送った別の処理（裏の移動と、フォルダを開くリンクなど）が先に済ませていると、
+ * Drive がエラーを返すことがある（もう外れた親フォルダを外そうとする、など）。失敗したら読み直し、もう目的の状態に
+ * なっていれば成功とみなす。
+ */
+async function updateOrConfirm(
+  drive: DriveConnection,
+  id: string,
+  changes: Parameters<DriveConnection['client']['update']>[1],
+  done: (item: DriveItem) => boolean,
+) {
+  try {
+    await drive.client.update(id, changes);
+  } catch (caught) {
+    if (!(caught instanceof GoogleDriveError)) throw caught;
+    const current = await drive.client.get(id);
+    if (current && !current.trashed && done(current)) return;
+    throw caught;
+  }
+}
+
+interface FolderOptions {
+  /**
+   * コーチフォルダの共有（閲覧権限）に失敗したら止めるか。PDFの保存や裏の処理では止めずに次の機会に付け直すが、
+   * 本人がフォルダを開こうとしたときは、開けないフォルダへ案内しないよう失敗として返す。
+   */
+  requireShare?: boolean;
+}
+
+async function ensureCoachFolder(env: Env, drive: DriveConnection, coach: CoachRow, { requireShare = false }: FolderOptions = {}): Promise<string> {
   const db = dbFor(env);
   const name = coachFolderName(coach);
   const current = coach.driveFolderId ? await drive.client.get(coach.driveFolderId) : null;
   let folderId: string;
   if (current && !current.trashed) {
     folderId = current.id;
-    if (current.name !== name) await drive.client.update(folderId, { name });
+    if (current.name !== name) await updateOrConfirm(drive, folderId, { name }, (item) => item.name === name);
   } else {
     // 管理者が Drive 上でゴミ箱へ移した場合も、作り直して保存を続ける。
     const created = await drive.client.createFolder(name, drive.rootFolderId);
@@ -105,8 +137,8 @@ async function ensureCoachFolder(env: Env, drive: DriveConnection, coach: CoachR
         .where(and(eq(coaches.id, coach.id), eq(coaches.driveFolderId, folderId)))
         .run();
     } catch (caught) {
-      // 共有できなくてもPDFの保存は続ける（管理者は Drive 上で開ける）。記録しないので次の保存で付け直す。
-      if (!(caught instanceof GoogleDriveError)) throw caught;
+      // 共有できなくてもPDFの保存は続ける（管理者は Drive 上で開ける）。記録しないので次の機会に付け直す。
+      if (requireShare || !(caught instanceof GoogleDriveError)) throw caught;
       logDriveFailure('share_coach_folder', { coachId: coach.id }, caught);
     }
   }
@@ -124,21 +156,37 @@ async function ownerOf(env: Env, childId: string): Promise<CoachRow> {
   return owner.coach;
 }
 
-/** お子さまのフォルダを、いまのオーナーのコーチフォルダの下にそろえる（無ければ作る）。 */
-async function ensureChildFolder(env: Env, drive: DriveConnection, child: ChildRow): Promise<string> {
+/** お子さまのフォルダのあるべき姿（DB が正）。お子さまが削除されていれば null。 */
+async function childFolderTarget(env: Env, childId: string) {
+  const child = await dbFor(env).select().from(children).where(eq(children.id, childId)).get();
+  if (!child) return null;
+  return { child, owner: await ownerOf(env, childId), name: childFolderName(child) };
+}
+
+type ChildFolderTarget = NonNullable<Awaited<ReturnType<typeof childFolderTarget>>>;
+
+/**
+ * 1回分のそろえ。recreated は、記録していたフォルダが消されていて作り直したとき（中のPDFは新しいフォルダに無い）。
+ * 初めて作ったとき（記録が無かった）は recreated にしない。
+ */
+async function alignChildFolder(
+  env: Env,
+  drive: DriveConnection,
+  { child, owner, name }: ChildFolderTarget,
+  options: FolderOptions,
+): Promise<{ folderId: string; recreated: boolean }> {
   const db = dbFor(env);
-  const ownerFolderId = await ensureCoachFolder(env, drive, await ownerOf(env, child.id));
-  const name = childFolderName(child);
+  const ownerFolderId = await ensureCoachFolder(env, drive, owner, options);
   const current = child.driveFolderId ? await drive.client.get(child.driveFolderId) : null;
   if (current && !current.trashed) {
     const moved = !current.parents.includes(ownerFolderId);
     if (current.name !== name || moved) {
-      await drive.client.update(current.id, {
+      await updateOrConfirm(drive, current.id, {
         ...(current.name === name ? {} : { name }),
         ...(moved ? { moveTo: ownerFolderId, moveFrom: current.parents } : {}),
-      });
+      }, (item) => item.name === name && item.parents.includes(ownerFolderId));
     }
-    return current.id;
+    return { folderId: current.id, recreated: false };
   }
 
   const created = await drive.client.createFolder(name, ownerFolderId);
@@ -151,7 +199,8 @@ async function ensureChildFolder(env: Env, drive: DriveConnection, child: ChildR
       .run()),
     async () => (await db.select({ id: children.driveFolderId }).from(children).where(eq(children.id, child.id)).get())?.id ?? null,
   );
-  if (folderId === created && child.driveFolderId) {
+  const recreated = folderId === created && child.driveFolderId !== null;
+  if (recreated) {
     // 前のフォルダが消されていた。そこにあったPDFを指したままにせず、ほかの回も次に開いたときに保存し直す。
     await db.update(reports)
       .set({ driveParentFileId: null, driveCoachFileId: null, driveSavedAt: null, driveReportUpdatedAt: null })
@@ -161,21 +210,91 @@ async function ensureChildFolder(env: Env, drive: DriveConnection, child: ChildR
       ))
       .run();
   }
-  return folderId;
+  return { folderId, recreated };
+}
+
+// そろえている間に移譲や名前の変更が重なったときに、そろえ直す回数の上限（ふつうは1回で済む）。
+const MAX_ALIGN_ROUNDS = 3;
+
+/**
+ * お子さまのフォルダを、いまのオーナーのコーチフォルダの下・いまの名前にそろえる（無い・ゴミ箱なら作る）。
+ * ロックは持たないので、同時に動いた処理が古いオーナー・名前を読んだまま書くことがある。そこで、そろえた後に DB を
+ * 読み直し、オーナー・名前・フォルダの記録が変わっていたらもう一度そろえる。最後に動いた処理が DB の内容で
+ * 確かめ直すので、どの順に重なっても DB のとおりに落ち着く。
+ */
+export async function ensureChildFolder(
+  env: Env,
+  drive: DriveConnection,
+  childId: string,
+  options: FolderOptions = {},
+): Promise<{ folderId: string; recreated: boolean }> {
+  let recreated = false;
+  for (let round = 1; ; round += 1) {
+    const target = await childFolderTarget(env, childId);
+    if (!target) throw new AssessmentServiceError('not_found', 'お子さまが見つかりません。');
+    const result = await alignChildFolder(env, drive, target, options);
+    recreated ||= result.recreated;
+    const after = await childFolderTarget(env, childId);
+    if (!after) throw new AssessmentServiceError('not_found', 'お子さまが見つかりません。');
+    const settled = after.owner.id === target.owner.id
+      && after.name === target.name
+      && after.child.driveFolderId === result.folderId;
+    if (settled || round >= MAX_ALIGN_ROUNDS) return { folderId: result.folderId, recreated };
+  }
 }
 
 /**
- * オーナー移譲のあと、お子さまのフォルダを新しいオーナーのフォルダへ移す。まだフォルダが無ければ何もしない。
- * 取り込みは成功させたいので、失敗は記録だけして次にPDFを保存するときにそろえ直す。
+ * 登録・登録情報の変更・オーナー移譲のあと、応答を返してから裏でフォルダをそろえる。
+ *   create：登録のあと。フォルダを作る（オーナーのコーチフォルダが無ければそれも作って共有する）。
+ *   rename：お名前・敬称・会員番号を直したあと。move：オーナーが移ったあと。
+ * rename・move では、まだフォルダの無いお子さま（登録時に作るようにする前に登録したお子さま）には作らない。
+ * 失敗は記録だけで画面には出さない。コーチがフォルダを開くとき（openChildFolder）とPDFを保存するときに、
+ * 同じそろえ直しが必ずかかるため。
  */
-export async function moveChildFolderToOwner(env: Env, drive: DriveConnection, childId: string) {
-  const child = await dbFor(env).select().from(children).where(eq(children.id, childId)).get();
-  if (!child?.driveFolderId) return;
+export async function syncChildFolder(env: Env, drive: DriveConnection, childId: string, reason: 'create' | 'rename' | 'move') {
   try {
-    await ensureChildFolder(env, drive, child);
+    if (reason !== 'create') {
+      const child = await dbFor(env).select({ driveFolderId: children.driveFolderId }).from(children).where(eq(children.id, childId)).get();
+      if (!child?.driveFolderId) return;
+    }
+    await ensureChildFolder(env, drive, childId);
   } catch (caught) {
-    logDriveFailure('move_child_folder', { childId }, caught);
+    // 作っている間にお子さまが削除された（作ったフォルダは adopt がゴミ箱へ移している）なら、失敗ではない。
+    const stillExists = await dbFor(env).select({ id: children.id }).from(children).where(eq(children.id, childId)).get()
+      .then(Boolean, () => true);
+    if (!stillExists) return;
+    logDriveFailure(`${reason}_child_folder`, { childId }, caught);
   }
+}
+
+/**
+ * コーチがお子さまのフォルダのリンクを開いたとき。その場でそろえてから URL を返す（裏の処理が失敗していても、ここで直る）。
+ * 開くのがオーナーなら、自分のコーチフォルダの共有まで済ませる（メンバーは共有されていないので関係ない）。
+ * 失敗は呼び出し側で画面に出す。
+ */
+export async function openChildFolder(env: Env, drive: DriveConnection, childId: string, { byOwner }: { byOwner: boolean }) {
+  const { folderId, recreated } = await ensureChildFolder(env, drive, childId, { requireShare: byOwner });
+  return { url: driveFolderUrl(folderId), recreated };
+}
+
+/** コーチが自分のコーチフォルダのリンクを開いたとき。無ければ作り、閲覧権限を付けてから URL を返す。 */
+export async function openCoachFolder(env: Env, drive: DriveConnection, coachId: string) {
+  const coach = await dbFor(env).select().from(coaches).where(eq(coaches.id, coachId)).get();
+  if (!coach) throw new AssessmentServiceError('not_found', 'コーチが見つかりません。');
+  const folderId = await ensureCoachFolder(env, drive, coach, { requireShare: true });
+  return { url: driveFolderUrl(folderId) };
+}
+
+/**
+ * お子さまを削除する前に、そのフォルダをゴミ箱へ移す。削除した後では記録が無くなって片付けられなくなるため、
+ * 先に移し、失敗したら呼び出し側で削除を止める。もう無い・ゴミ箱にあるなら何もしない。
+ * 削除できるのは最初のレポートの前だけなので、アプリが保存したPDFは無い（手で入れたファイルは一緒に移る。
+ * 共有ドライブのゴミ箱から30日は戻せる）。
+ */
+export async function trashChildFolder(drive: DriveConnection, folderId: string) {
+  const current = await drive.client.get(folderId);
+  if (!current || current.trashed) return;
+  await drive.client.trash(folderId);
 }
 
 type ReportDriveRow = Pick<
@@ -281,7 +400,7 @@ export async function saveReportPdfs(
   // PDFを作っている間に別のコーチがレポートを更新していたら、古い紙面で上書きしない。
   if (row.report.updatedAt !== input.generatedAt) throw new AssessmentServiceError('conflict', REPORT_UPDATED_MESSAGE);
 
-  const folderId = await ensureChildFolder(env, drive, row.child);
+  const { folderId } = await ensureChildFolder(env, drive, row.child.id);
   // フォルダを作り直したときは記録が消されているため、そろえた後の記録を読む。
   const fileIds = await savedFileIds(env, row.report.id);
   const titles = reportFileTitles(row);

@@ -98,7 +98,7 @@ export const childAssessmentSummarySchema = z.object({
 export const childDetailSchema = childViewSchema.extend({
   assessments: z.array(childAssessmentSummarySchema),
   latestReport: reportContentSchema.nullable(),
-  /** Googleドライブのお子さまのフォルダ。最初のレポートを保存するまでは null。 */
+  /** Googleドライブのお子さまのフォルダ。まだ作っていなければ null（登録時に作れなかった・それ以前に登録したお子さま）。 */
   driveFolderUrl: z.string().url().nullable(),
 });
 
@@ -108,6 +108,16 @@ export const childDetailResponseSchema = z.object({
 
 export const childImportResponseSchema = childDetailResponseSchema.extend({
   ownershipTransferred: z.boolean(),
+});
+
+/** Googleドライブのフォルダを開く（POST /children/:id/drive-folder・/me/drive-folder）。そろえた後のフォルダの URL。 */
+export const coachDriveFolderResponseSchema = z.object({
+  url: z.string().url(),
+});
+
+export const childDriveFolderResponseSchema = coachDriveFolderResponseSchema.extend({
+  /** 記録していたフォルダが消されていて作り直した。前のフォルダにあったPDFは、各回のレポートを開くと保存し直される。 */
+  recreated: z.boolean(),
 });
 
 export type ChildView = z.infer<typeof childViewSchema>;

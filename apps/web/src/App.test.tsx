@@ -15,7 +15,7 @@ vi.mock('./auth/SupabaseAuthProvider', () => ({
 import { HomePage } from './pages/HomePage';
 import { renderWithProviders } from './test-utils';
 
-const profile = { id: 'coach-1', email: 'coach@example.com', displayName: 'さとう', driveFolderUrl: null, isAdmin: false };
+const profile = { id: 'coach-1', email: 'coach@example.com', displayName: 'さとう', driveFolderUrl: null, driveEnabled: false, isAdmin: false };
 const baseChild = {
   id: 'child-1',
   name: 'そうた',
@@ -114,15 +114,15 @@ describe('担当の子ども一覧', () => {
     expect(screen.queryByText('API 接続を確認')).not.toBeInTheDocument();
   });
 
-  it('Googleドライブに自分のフォルダがあれば、一覧から新しいタブで開ける', async () => {
-    renderWithProviders(<HomePage />, { me: { ...profile, driveFolderUrl: 'https://drive.google.com/drive/folders/coach-folder' } });
+  it('Googleドライブに保存する環境では、自分のフォルダを開く画面を新しいタブで開ける（フォルダがまだ無くても開くときに作る）', async () => {
+    renderWithProviders(<HomePage />, { me: { ...profile, driveEnabled: true } });
 
     const link = await screen.findByRole('link', { name: 'Googleドライブ' });
-    expect(link).toHaveAttribute('href', 'https://drive.google.com/drive/folders/coach-folder');
+    expect(link).toHaveAttribute('href', '/drive');
     expect(link).toHaveAttribute('target', '_blank');
   });
 
-  it('Googleドライブのフォルダがまだ無いときはリンクを出さない', async () => {
+  it('Googleドライブに保存しない環境ではリンクを出さない', async () => {
     renderHomePage();
 
     expect(await screen.findByRole('region', { name: 'まずやること' })).toBeInTheDocument();

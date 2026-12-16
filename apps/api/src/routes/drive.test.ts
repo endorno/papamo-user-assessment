@@ -2,7 +2,10 @@ import {
   assessmentCreateResponseSchema,
   assessmentResponseSchema,
   childDetailResponseSchema,
+  childDriveFolderResponseSchema,
+  coachDriveFolderResponseSchema,
   childImportResponseSchema,
+  childResponseSchema,
   meResponseSchema,
   reportDriveEventSchema,
   reportResponseSchema,
@@ -11,7 +14,7 @@ import {
 import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { GoogleDriveError, type DriveConnector } from '../services/google-drive';
+import { DRIVE_BUSY_MESSAGE, DRIVE_SETUP_MESSAGE, GoogleDriveError, type DriveConnector } from '../services/google-drive';
 import type { ReportPdfRenderer } from '../services/report-pdf';
 import { saveReportPdfs } from '../services/report-drive';
 import {
@@ -40,9 +43,9 @@ const echoPdf: ReportPdfRenderer = async (_env, html, outputs, progress) => {
   });
 };
 
-function driveClient(drive: FakeDrive, options: { renderPdf?: ReportPdfRenderer } = {}) {
+function driveClient(drive: FakeDrive, options: { renderPdf?: ReportPdfRenderer; admin?: boolean } = {}) {
   const connector: DriveConnector = () => drive.connection();
-  return createTestClient({ drive: connector, renderPdf: options.renderPdf ?? echoPdf });
+  return createTestClient({ drive: connector, renderPdf: options.renderPdf ?? echoPdf, admin: options.admin ?? false });
 }
 
 async function fetchReport(client: TestClient, assessmentId: string) {
@@ -101,8 +104,10 @@ describe('Googleドライブへのレポート保存', () => {
     const child = await createChild(owner, 'れん');
     const assessment = await createCompletedAssessment(owner, child.id);
 
+    // お子さまのフォルダは登録した時点でできていて、PDFはまだ無い。
     const before = await fetchReport(owner, assessment.id);
-    expect(before.drive).toEqual({ folderUrl: null, parentFileUrl: null, coachFileUrl: null, savedAt: null, upToDate: false });
+    expect(before.drive).toMatchObject({ parentFileUrl: null, coachFileUrl: null, savedAt: null, upToDate: false });
+    expect(before.drive?.folderUrl).not.toBeNull();
 
     const events = await driveEvents(await saveToDrive(owner, assessment.id, before.report.generatedAt));
     // 段階に入るたびに知らせ、最後に保存状態を返す。
@@ -127,6 +132,7 @@ describe('Googleドライブへのレポート保存', () => {
     expect(new TextDecoder().decode(drive.items.get(idFromUrl(saved.coachFileUrl)!)!.content)).toBe(`all|${title}_コーチ用|${COACH_HTML}`);
     expect(new TextDecoder().decode(drive.items.get(idFromUrl(saved.parentFileUrl)!)!.content)).toBe(`parent|${title}|${COACH_HTML}`);
     expect(idFromUrl(saved.folderUrl)).toBe(childFolder!.id);
+    expect(saved.folderUrl).toBe(before.drive?.folderUrl);
 
     expect((await fetchReport(owner, assessment.id)).drive).toEqual(saved);
     const me = meResponseSchema.parse(await (await request(owner, '/me')).json());
@@ -267,7 +273,11 @@ describe('Googleドライブへのレポート保存', () => {
     const drive = new FakeDrive();
     const owner = await driveClient(drive);
     await onboard(owner);
+    // 登録時にフォルダを作れなかったことにして、フォルダの作成も同時に進める。
+    drive.failWith = new GoogleDriveError('create_folder', 503, 'backendError');
     const child = await createChild(owner, 'はる');
+    drive.failWith = null;
+    expect(drive.live(drive.rootFolderId)).toHaveLength(0);
     const assessment = await createCompletedAssessment(owner, child.id);
     const { report } = await fetchReport(owner, assessment.id);
     const pdfs = { parent: new Uint8Array([1]), coach: new Uint8Array([2]) };
@@ -360,7 +370,7 @@ describe('Googleドライブへのレポート保存', () => {
       type: 'error',
       error: { code: 'conflict', message: 'レポートが更新されたため、保存を取りやめました。画面を読み込み直してください。' },
     });
-    expect(drive.live(drive.rootFolderId, 'folder')).toHaveLength(0);
+    expect([...drive.items.values()].filter((item) => item.kind === 'pdf')).toHaveLength(0);
   });
 
   it('PDFを作り終える前に、始まった段階を先に返し、画面を閉じて通信が切れても保存は最後まで行う', async () => {
@@ -392,5 +402,403 @@ describe('Googleドライブへのレポート保存', () => {
     await waitOnExecutionContext(executionContext);
 
     expect((await fetchReport(owner, assessment.id)).drive?.upToDate).toBe(true);
+  });
+});
+
+describe('お子さまの登録・登録情報の変更・削除とGoogleドライブのフォルダ', () => {
+  function childFolderOf(drive: FakeDrive, coach: TestClient) {
+    const coachFolder = drive.live(drive.rootFolderId, 'folder').find((folder) => folder.name.includes(coach.coachId));
+    return coachFolder ? drive.live(coachFolder.id, 'folder') : [];
+  }
+
+  async function childDetail(client: TestClient, childId: string) {
+    return childDetailResponseSchema.parse(await (await request(client, `/children/${childId}`)).json()).child;
+  }
+
+  it('登録した時点でオーナーのフォルダの下にお子さまのフォルダを作り、応答の後も最後まで作る', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner, 'さとう');
+
+    const executionContext = createExecutionContext();
+    const response = await request(owner, '/children', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'あおい', honorific: 'kun', gradeCode: 'e1', joinedMonth: '2026-12', memberNumber: 'CR11111' }),
+    }, executionContext);
+    expect(response.status).toBe(201);
+    await waitOnExecutionContext(executionContext);
+
+    const [coachFolder] = drive.live(drive.rootFolderId, 'folder');
+    expect(coachFolder?.name).toBe(`さとうコーチ（${owner.coachId}）`);
+    expect(drive.shares).toEqual([{ id: coachFolder!.id, email: owner.email }]);
+    const [childFolder, ...others] = drive.live(coachFolder!.id, 'folder');
+    expect(others).toHaveLength(0);
+    expect(childFolder?.name).toBe('CR11111_あおいくん');
+    // 最初のレポートの前から、子どもページのリンクで開ける。
+    const { child } = childResponseSchema.parse(await response.json());
+    expect(idFromUrl((await childDetail(owner, child.id)).driveFolderUrl)).toBe(childFolder!.id);
+  });
+
+  it('続けて登録してもコーチのフォルダは1つにまとまる', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+
+    await Promise.all(['いち', 'に', 'さん'].map((name) => createChild(owner, name)));
+
+    const coachFolders = drive.live(drive.rootFolderId, 'folder');
+    expect(coachFolders).toHaveLength(1);
+    expect(drive.live(coachFolders[0]!.id, 'folder').map((folder) => folder.name).sort())
+      .toEqual(['CR12345_いちちゃん', 'CR12345_さんちゃん', 'CR12345_にちゃん']);
+  });
+
+  it('登録時に作れなくても登録はでき、最初のレポートを保存するときに作る', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    drive.failWith = new GoogleDriveError('create_folder', 503, 'backendError');
+    const child = await createChild(owner, 'かい');
+    drive.failWith = null;
+    expect((await childDetail(owner, child.id)).driveFolderUrl).toBeNull();
+
+    const assessment = await createCompletedAssessment(owner, child.id);
+    const saved = await savedDrive(saveToDrive(owner, assessment.id, (await fetchReport(owner, assessment.id)).report.generatedAt));
+    const [childFolder] = childFolderOf(drive, owner);
+    expect(idFromUrl(saved.folderUrl)).toBe(childFolder!.id);
+    expect(childFolder?.name).toBe('CR12345_かいちゃん');
+  });
+
+  it('お名前・敬称・会員番号を直したらフォルダ名をその場で合わせ、ほかの項目だけの変更では Drive に触れない', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'ひな', 'CR00000');
+    const [folder] = childFolderOf(drive, owner);
+    expect(folder?.name).toBe('CR00000_ひなちゃん');
+
+    const renamed = await request(owner, `/children/${child.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ memberNumber: 'CR54321', honorific: 'san' }),
+    });
+    expect(renamed.status).toBe(200);
+    expect(drive.items.get(folder!.id)?.name).toBe('CR54321_ひなさん');
+
+    const callsBefore = drive.calls;
+    const regraded = await request(owner, `/children/${child.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ gradeCode: 'k3', joinedMonth: '2026-10', name: 'ひな' }),
+    });
+    expect(regraded.status).toBe(200);
+    expect(drive.calls).toBe(callsBefore);
+  });
+
+  it('フォルダを作る前に登録していたお子さまは、登録情報を直してもフォルダを作らない', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'ゆう');
+    // 登録時にフォルダを作るようにする前のお子さまと同じ状態にする。
+    const [folder] = childFolderOf(drive, owner);
+    drive.items.delete(folder!.id);
+    await testEnv.DB.prepare('UPDATE children SET drive_folder_id = NULL WHERE id = ?').bind(child.id).run();
+
+    const patched = await request(owner, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR77777' }) });
+    expect(patched.status).toBe(200);
+    expect(childFolderOf(drive, owner)).toHaveLength(0);
+    expect((await childDetail(owner, child.id)).driveFolderUrl).toBeNull();
+  });
+
+  it('最初のレポートの前に削除したら、お子さまのフォルダをゴミ箱へ移す', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'りお');
+    const kept = await createChild(owner, 'のこる');
+    const [deletedFolder] = childFolderOf(drive, owner).filter((folder) => folder.name.includes('りお'));
+
+    expect((await request(owner, `/children/${child.id}`, { method: 'DELETE' })).status).toBe(204);
+
+    expect(drive.items.get(deletedFolder!.id)?.trashed).toBe(true);
+    expect(childFolderOf(drive, owner).map((folder) => folder.name)).toEqual(['CR12345_のこるちゃん']);
+    expect((await childDetail(owner, kept.id)).driveFolderUrl).not.toBeNull();
+  });
+
+  it('フォルダをゴミ箱へ移せなければ削除を止め、理由と次にすることを返す。もう一度押せば削除できる', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'そら');
+    const [folder] = childFolderOf(drive, owner);
+
+    drive.failOn.set('trash', new GoogleDriveError('trash', 503, 'backendError'));
+    const busy = await request(owner, `/children/${child.id}`, { method: 'DELETE' });
+    expect(busy.status).toBe(500);
+    expect(await busy.json()).toEqual({ error: {
+      code: 'internal',
+      message: 'Googleドライブのフォルダをゴミ箱へ移せなかったため、削除を中止しました。少し待ってからもう一度お試しください。',
+    } });
+    expect((await request(owner, `/children/${child.id}`)).status).toBe(200);
+    expect(drive.items.get(folder!.id)?.trashed).toBe(false);
+
+    drive.failOn.set('trash', new GoogleDriveError('trash', 403, 'insufficientFilePermissions'));
+    const setup = await request(owner, `/children/${child.id}`, { method: 'DELETE' });
+    expect(setup.status).toBe(500);
+    expect(((await setup.json()) as { error: { message: string } }).error.message)
+      .toBe('Googleドライブのフォルダをゴミ箱へ移せなかったため、削除を中止しました。管理者に共有ドライブの設定を確認してもらってください。');
+
+    drive.failOn.clear();
+    expect((await request(owner, `/children/${child.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(drive.items.get(folder!.id)?.trashed).toBe(true);
+  });
+
+  it('フォルダが Drive 上で先に消されていても、そのまま削除できる', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const removed = await createChild(owner, 'なぎ');
+    const trashed = await createChild(owner, 'いつき');
+    for (const folder of childFolderOf(drive, owner)) {
+      if (folder.name.includes('なぎ')) drive.items.delete(folder.id);
+      else folder.trashed = true;
+    }
+
+    expect((await request(owner, `/children/${removed.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await request(owner, `/children/${trashed.id}`, { method: 'DELETE' })).status).toBe(204);
+  });
+
+  it('レポートを作ったお子さまは、Drive に触れずに 409 を返す', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'こう');
+    await createCompletedAssessment(owner, child.id);
+    const [folder] = childFolderOf(drive, owner);
+
+    const callsBefore = drive.calls;
+    expect((await request(owner, `/children/${child.id}`, { method: 'DELETE' })).status).toBe(409);
+    expect(drive.calls).toBe(callsBefore);
+    expect(drive.items.get(folder!.id)?.trashed).toBe(false);
+  });
+});
+
+describe('Googleドライブのフォルダを開くリンク', () => {
+  function coachFolderOf(drive: FakeDrive, coach: TestClient) {
+    return drive.live(drive.rootFolderId, 'folder').find((folder) => folder.name.includes(coach.coachId));
+  }
+
+  async function openChild(client: TestClient, childId: string) {
+    return request(client, `/children/${childId}/drive-folder`, { method: 'POST' });
+  }
+
+  async function openedChild(client: TestClient, childId: string) {
+    const response = await openChild(client, childId);
+    expect(response.status).toBe(200);
+    return childDriveFolderResponseSchema.parse(await response.json());
+  }
+
+  /** 登録時にフォルダを作るようにする前のお子さま（フォルダの記録が無い）を作る。 */
+  async function legacyChild(drive: FakeDrive, client: TestClient, name: string) {
+    drive.failWith = new GoogleDriveError('create_folder', 503, 'backendError');
+    const child = await createChild(client, name);
+    drive.failWith = null;
+    return child;
+  }
+
+  it('フォルダの無いお子さまでも、開いたときに作って URL を返す', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner, 'さとう');
+    const child = await legacyChild(drive, owner, 'あお');
+
+    const opened = await openedChild(owner, child.id);
+
+    expect(opened.recreated).toBe(false);
+    const coachFolder = coachFolderOf(drive, owner)!;
+    const [childFolder] = drive.live(coachFolder.id, 'folder');
+    expect(childFolder?.name).toBe('CR12345_あおちゃん');
+    expect(idFromUrl(opened.url)).toBe(childFolder!.id);
+    expect(drive.shares).toEqual([{ id: coachFolder.id, email: owner.email }]);
+    expect(childDetailResponseSchema.parse(await (await request(owner, `/children/${child.id}`)).json()).child.driveFolderUrl)
+      .toBe(opened.url);
+  });
+
+  it('Drive 上で名前を変えられたり別の場所へ移されたりしていたら、元の名前・場所に戻してから開く', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'めい');
+    const coachFolder = coachFolderOf(drive, owner)!;
+    const [folder] = drive.live(coachFolder.id, 'folder');
+    folder!.name = '手で変えた名前';
+    folder!.parents = [drive.rootFolderId];
+
+    const opened = await openedChild(owner, child.id);
+
+    expect(opened.recreated).toBe(false);
+    expect(idFromUrl(opened.url)).toBe(folder!.id);
+    expect(folder!.name).toBe('CR12345_めいちゃん');
+    expect(folder!.parents).toEqual([coachFolder.id]);
+  });
+
+  it('フォルダがゴミ箱に移されていたら作り直し、作り直したことと、PDFを保存し直すことを伝える', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'ここ');
+    const assessment = await createCompletedAssessment(owner, child.id);
+    const first = await savedDrive(saveToDrive(owner, assessment.id, (await fetchReport(owner, assessment.id)).report.generatedAt));
+    drive.items.get(idFromUrl(first.folderUrl)!)!.trashed = true;
+
+    const opened = await openedChild(owner, child.id);
+
+    expect(opened.recreated).toBe(true);
+    expect(opened.url).not.toBe(first.folderUrl);
+    // 前のフォルダにあったPDFは、レポートを開いたときに新しいフォルダへ保存し直す。
+    const report = await fetchReport(owner, assessment.id);
+    expect(report.drive).toMatchObject({ folderUrl: opened.url, upToDate: false, coachFileUrl: null });
+    // 続けて開いても、もう作り直さない。
+    expect(await openedChild(owner, child.id)).toEqual({ url: opened.url, recreated: false });
+  });
+
+  it('取り込んだコーチと担当していない管理者も開け、ほかのコーチは開けない', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    const member = await driveClient(drive);
+    const admin = await driveClient(drive, { admin: true });
+    const stranger = await driveClient(drive);
+    await Promise.all([onboard(owner), onboard(member), onboard(admin), onboard(stranger)]);
+    const child = await legacyChild(drive, owner, 'れん');
+    expect((await request(member, '/children/import', { method: 'POST', body: JSON.stringify({ code: child.shareCode }) })).status).toBe(200);
+
+    const byMember = await openedChild(member, child.id);
+    // 保存先はオーナーのフォルダの下。共有するのはオーナーだけ。
+    expect(drive.items.get(idFromUrl(byMember.url)!)?.parents).toEqual([coachFolderOf(drive, owner)!.id]);
+    expect(drive.shares.map((share) => share.email)).toEqual([owner.email]);
+    expect((await openedChild(admin, child.id)).url).toBe(byMember.url);
+    expect((await openChild(stranger, child.id)).status).toBe(403);
+    expect((await openChild(owner, 'missing-child')).status).toBe(404);
+  });
+
+  it('Drive が設定されていなければ 404、失敗したら理由と次にすることを返す', async () => {
+    const plain = await createTestClient();
+    await onboard(plain);
+    const plainChild = await createChild(plain, 'ゆき');
+    expect((await openChild(plain, plainChild.id)).status).toBe(404);
+
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'はな');
+    drive.failOn.set('get', new GoogleDriveError('get', 503, 'backendError'));
+    const busy = await openChild(owner, child.id);
+    expect(busy.status).toBe(500);
+    expect(((await busy.json()) as { error: { message: string } }).error.message).toBe(DRIVE_BUSY_MESSAGE);
+
+    drive.failOn.set('get', new GoogleDriveError('get', 403, 'insufficientFilePermissions'));
+    const setup = await openChild(owner, child.id);
+    expect(((await setup.json()) as { error: { message: string } }).error.message).toBe(DRIVE_SETUP_MESSAGE);
+  });
+
+  it('オーナーが開くときは自分のフォルダの共有まで済ませ、共有できなければ開かずに失敗を返す', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    const member = await driveClient(drive);
+    await onboard(owner);
+    await onboard(member);
+    const child = await legacyChild(drive, owner, 'つむぎ');
+    expect((await request(member, '/children/import', { method: 'POST', body: JSON.stringify({ code: child.shareCode }) })).status).toBe(200);
+
+    drive.failOn.set('shareAsReader', new GoogleDriveError('share', 403, 'insufficientFilePermissions'));
+    // メンバーにはオーナーのフォルダの共有は関係ないので、共有に失敗しても開ける（次の機会に付け直す）。
+    expect((await openChild(member, child.id)).status).toBe(200);
+    expect(drive.shares).toHaveLength(0);
+    expect((await openChild(owner, child.id)).status).toBe(500);
+
+    drive.failOn.clear();
+    expect((await openChild(owner, child.id)).status).toBe(200);
+    expect(drive.shares).toEqual([{ id: coachFolderOf(drive, owner)!.id, email: owner.email }]);
+  });
+
+  it('名前の変更や移動を別の処理が先に済ませていて送り直しが失敗しても、目的の状態なら成功にする', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    await onboard(owner);
+    const child = await createChild(owner, 'ひかり');
+    const coachFolder = coachFolderOf(drive, owner)!;
+    const [folder] = drive.live(coachFolder.id, 'folder');
+    folder!.name = '手で変えた名前';
+
+    // 先に同じ変更を済ませた処理がいる状態で、こちらの変更は失敗する。
+    drive.beforeOperation = (operation, id) => {
+      if (operation !== 'update' || id !== folder!.id) return;
+      folder!.name = 'CR12345_ひかりちゃん';
+      throw new GoogleDriveError('update', 400, 'badRequest');
+    };
+    expect((await openedChild(owner, child.id)).url).toContain(folder!.id);
+
+    // 目的の状態になっていなければ、失敗のまま返す。
+    folder!.name = '手で変えた名前';
+    drive.beforeOperation = (operation, id) => {
+      if (operation === 'update' && id === folder!.id) throw new GoogleDriveError('update', 400, 'badRequest');
+    };
+    expect((await openChild(owner, child.id)).status).toBe(500);
+  });
+
+  it('そろえている間にオーナーとお名前が変わっても、最後は DB のとおりの場所と名前に落ち着く', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    const nextOwner = await driveClient(drive);
+    await onboard(owner);
+    await onboard(nextOwner);
+    const child = await legacyChild(drive, owner, 'あさひ');
+    expect((await request(nextOwner, '/children/import', { method: 'POST', body: JSON.stringify({ code: child.shareCode }) })).status).toBe(200);
+
+    // フォルダを作る直前に、別のリクエストでオーナー移譲とお名前の変更が済んだことにする（このときは裏の処理が走らない）。
+    let interrupted = false;
+    drive.beforeOperation = async (operation, parentId) => {
+      if (interrupted || operation !== 'createFolder' || parentId === drive.rootFolderId) return;
+      interrupted = true;
+      await testEnv.DB.batch([
+        testEnv.DB.prepare("UPDATE child_coaches SET role = 'member' WHERE child_id = ? AND coach_id = ?").bind(child.id, owner.coachId),
+        testEnv.DB.prepare("UPDATE child_coaches SET role = 'owner' WHERE child_id = ? AND coach_id = ?").bind(child.id, nextOwner.coachId),
+        testEnv.DB.prepare("UPDATE children SET name = 'あさひな' WHERE id = ?").bind(child.id),
+      ]);
+    };
+
+    const opened = await openedChild(owner, child.id);
+
+    expect(interrupted).toBe(true);
+    const nextOwnerFolder = coachFolderOf(drive, nextOwner);
+    expect(nextOwnerFolder).toBeDefined();
+    const folder = drive.items.get(idFromUrl(opened.url)!);
+    expect(folder?.parents).toEqual([nextOwnerFolder!.id]);
+    expect(folder?.name).toBe('CR12345_あさひなちゃん');
+    expect(drive.live(coachFolderOf(drive, owner)!.id, 'folder')).toHaveLength(0);
+  });
+
+  it('自分のコーチフォルダを開くと、無ければ作って閲覧権限を付け、/me で使えるかを返す', async () => {
+    const drive = new FakeDrive();
+    const coach = await driveClient(drive);
+    await onboard(coach, 'さとう');
+    expect(meResponseSchema.parse(await (await request(coach, '/me')).json()).driveEnabled).toBe(true);
+
+    const response = await request(coach, '/me/drive-folder', { method: 'POST' });
+    expect(response.status).toBe(200);
+    const { url } = coachDriveFolderResponseSchema.parse(await response.json());
+    const coachFolder = coachFolderOf(drive, coach)!;
+    expect(idFromUrl(url)).toBe(coachFolder.id);
+    expect(coachFolder.name).toBe(`さとうコーチ（${coach.coachId}）`);
+    expect(drive.shares).toEqual([{ id: coachFolder.id, email: coach.email }]);
+    expect(meResponseSchema.parse(await (await request(coach, '/me')).json()).driveFolderUrl).toBe(url);
+
+    drive.failOn.set('get', new GoogleDriveError('get', 503, 'backendError'));
+    const busy = await request(coach, '/me/drive-folder', { method: 'POST' });
+    expect(busy.status).toBe(500);
+    expect(((await busy.json()) as { error: { message: string } }).error.message).toBe(DRIVE_BUSY_MESSAGE);
+
+    const plain = await createTestClient();
+    await onboard(plain);
+    expect(meResponseSchema.parse(await (await request(plain, '/me')).json()).driveEnabled).toBe(false);
+    expect((await request(plain, '/me/drive-folder', { method: 'POST' })).status).toBe(404);
   });
 });

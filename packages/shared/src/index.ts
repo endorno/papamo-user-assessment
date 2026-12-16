@@ -34,8 +34,10 @@ export const meResponseSchema = z.object({
   id: z.string().min(1),
   email: z.string().email(),
   displayName: displayNameSchema.nullable(),
-  /** Googleドライブの自分のフォルダ。オーナーのお子さまのレポートを初めて保存するまでは null。 */
+  /** Googleドライブの自分のフォルダ。まだ作っていなければ null（お子さまを登録したとき・フォルダを開いたときに作る）。 */
   driveFolderUrl: z.string().url().nullable(),
+  /** Googleドライブへの保存が設定されているか。フォルダを開くリンクを出すかどうかに使う（まだフォルダが無くても出す）。 */
+  driveEnabled: z.boolean(),
   /** 管理者（/admin で全お子さまを見られる）か。メニュー構築サイトの管理者と同じ人（AGENTS.md §2.1）。 */
   isAdmin: z.boolean(),
 });

@@ -11,10 +11,10 @@ const auth = vi.hoisted(() => ({
 
 vi.mock('../auth/SupabaseAuthProvider', () => ({ useAuth: () => auth }));
 
-import { MASTER_VERSION, RuleBasedReportGenerator } from '@papamo/shared';
+import { MASTER_VERSION, RuleBasedReportGenerator, type MeResponse } from '@papamo/shared';
 
 import { ChildPage } from './ChildPage';
-import { renderWithProviders } from '../test-utils';
+import { renderWithProviders, testCoach } from '../test-utils';
 
 const child = {
   id: 'child-1',
@@ -44,8 +44,8 @@ function response(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function renderChildPage(tab?: string) {
-  return renderWithProviders(<ChildPage />, { route: `/children/child-1${tab ? `?tab=${tab}` : ''}`, path: '/children/:id' });
+function renderChildPage(tab?: string, me: MeResponse = testCoach) {
+  return renderWithProviders(<ChildPage />, { route: `/children/child-1${tab ? `?tab=${tab}` : ''}`, path: '/children/:id', me });
 }
 
 afterEach(() => {
@@ -88,17 +88,27 @@ describe('子どもページ', () => {
     expect(document.body).not.toHaveTextContent('7K3Q');
   });
 
-  it('取り込んだだけのコーチにも、Googleドライブのフォルダへのリンクを出す', async () => {
-    const sharedChild = { ...child, role: 'member' as const, ownerShareCode: undefined, driveFolderUrl: 'https://drive.google.com/drive/folders/child-folder' };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: sharedChild })));
-    renderChildPage();
+  it('Googleドライブのフォルダは、開く画面を新しいタブで開く（フォルダがまだ無くても開くときに作る）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child })));
+    renderChildPage(undefined, { ...testCoach, driveEnabled: true });
 
     const link = await screen.findByRole('link', { name: 'Googleドライブのフォルダ' });
-    expect(link).toHaveAttribute('href', 'https://drive.google.com/drive/folders/child-folder');
+    expect(link).toHaveAttribute('href', `/children/${child.id}/drive`);
     expect(link).toHaveAttribute('target', '_blank');
+    // オーナーのフォルダなので、共有を頼む一言は出さない。
+    expect(screen.queryByText(/共有を頼んでください/)).not.toBeInTheDocument();
   });
 
-  it('Googleドライブのフォルダがまだ無いときはリンクを出さない', async () => {
+  it('取り込んだだけのコーチにもリンクを出し、開けないときの頼み先を添える', async () => {
+    const sharedChild = { ...child, role: 'member' as const, ownerShareCode: undefined };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: sharedChild })));
+    renderChildPage(undefined, { ...testCoach, driveEnabled: true });
+
+    expect(await screen.findByRole('link', { name: 'Googleドライブのフォルダ' })).toHaveAttribute('href', `/children/${child.id}/drive`);
+    expect(screen.getByText('オーナーのフォルダにあるため、開けないときはオーナーか管理者に共有を頼んでください。')).toBeInTheDocument();
+  });
+
+  it('Googleドライブに保存しない環境ではリンクを出さない', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child })));
     renderChildPage();
 
@@ -196,6 +206,27 @@ describe('子どもページ', () => {
 
     const management = await screen.findByRole('region', { name: '退会・担当解除などの管理' });
     expect(within(management).queryByRole('button', { name: '登録を完全に削除' })).not.toBeInTheDocument();
+  });
+
+  it('削除の確認で、Googleドライブのフォルダもゴミ箱へ移ることを伝える', async () => {
+    const withFolder = { ...child, driveFolderUrl: 'https://drive.google.com/drive/folders/child-folder' };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: withFolder })));
+    renderChildPage('settings');
+
+    const management = await screen.findByRole('region', { name: '退会・担当解除などの管理' });
+    fireEvent.click(within(management).getByRole('button', { name: '登録を完全に削除' }));
+    const dialog = await screen.findByRole('dialog', { name: 'この登録を完全に削除しますか？' });
+    expect(dialog).toHaveTextContent('Googleドライブのこのお子さまのフォルダもゴミ箱へ移します');
+  });
+
+  it('Googleドライブのフォルダが無いお子さまの削除では、フォルダに触れない', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child })));
+    renderChildPage('settings');
+
+    const management = await screen.findByRole('region', { name: '退会・担当解除などの管理' });
+    fireEvent.click(within(management).getByRole('button', { name: '登録を完全に削除' }));
+    const dialog = await screen.findByRole('dialog', { name: 'この登録を完全に削除しますか？' });
+    expect(dialog).not.toHaveTextContent('Googleドライブ');
   });
 
   it('オーナーには担当を外れる手順を示す', async () => {

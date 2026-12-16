@@ -1,5 +1,6 @@
 import {
   apiHealthResponseSchema,
+  coachDriveFolderResponseSchema,
   meResponseSchema,
   updateMeRequestSchema,
 } from '@papamo/shared';
@@ -13,7 +14,8 @@ import { assessmentsRoutes } from './routes/assessments';
 import { devToolsRoutes } from './routes/dev-tools';
 import { adminRoutes } from './routes/admin';
 import { renderReportPdf, type ReportPdfRenderer } from './services/report-pdf';
-import { connectGoogleDrive, driveFolderUrl, type DriveConnector } from './services/google-drive';
+import { connectGoogleDrive, driveFailureMessage, driveFolderUrl, type DriveConnector } from './services/google-drive';
+import { logDriveFailure, openCoachFolder } from './services/report-drive';
 
 // テストではヘッドレス Chrome と Googleドライブを使わないよう、PDF生成と Drive の接続を差し替えられるようにする。
 export function createApi(
@@ -49,12 +51,33 @@ export function createApi(
       email: coach.email,
       displayName: coach.displayName,
       driveFolderUrl: folderId ? driveFolderUrl(folderId) : null,
+      driveEnabled: drive(env) !== null,
       isAdmin,
     });
   }
 
   app.get('/api/me', async (context) => {
     return context.json(await meResponse(context.env, context.get('coach'), context.get('isAdmin')));
+  });
+
+  // 自分のコーチフォルダを開く。無ければ作り、閲覧権限を付けてから URL を返す（お子さまのフォルダと同じく、開くたびに直す）。
+  app.post('/api/me/drive-folder', async (context) => {
+    const connection = drive(context.env);
+    if (!connection) {
+      return jsonError(context, 'not_found', 'Googleドライブへの保存は設定されていません。', 404);
+    }
+    const coachId = context.get('coach').id;
+    try {
+      return context.json(coachDriveFolderResponseSchema.parse(await openCoachFolder(context.env, connection, coachId)));
+    } catch (caught) {
+      logDriveFailure('open_coach_folder', { coachId }, caught);
+      return jsonError(
+        context,
+        'internal',
+        driveFailureMessage(caught, 'Googleドライブのフォルダを開けませんでした。少し待ってからもう一度お試しください。続くときは管理者に連絡してください。'),
+        500,
+      );
+    }
   });
 
   app.put('/api/me', async (context) => {

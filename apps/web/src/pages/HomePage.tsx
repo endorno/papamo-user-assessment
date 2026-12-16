@@ -393,9 +393,12 @@ export function HomePage() {
             <p>{formatJapaneseDate(todayInJst())}の状況です。まず必要な記録から確認しましょう。</p>
           </div>
           <div className={styles.pageActions}>
-            {/* オーナーのお子さまのレポートPDFは、Googleドライブの自分のフォルダにも保存される。 */}
-            {me?.driveFolderUrl ? (
-              <a className={styles.secondaryButton} href={me.driveFolderUrl} target="_blank" rel="noopener noreferrer">Googleドライブ</a>
+            {/*
+              * オーナーのお子さまのフォルダとレポートPDFは、Googleドライブの自分のフォルダの下にある。
+              * 開くたびにフォルダを確かめる画面を通す（無ければ作り、閲覧権限を付けてから開く）。
+              */}
+            {me?.driveEnabled ? (
+              <a className={styles.secondaryButton} href="/drive" target="_blank" rel="noopener noreferrer">Googleドライブ</a>
             ) : null}
             <button className={styles.secondaryButton} type="button" aria-expanded={showImport} onClick={() => setShowImport((current) => !current)}>
               共有コードで取り込む

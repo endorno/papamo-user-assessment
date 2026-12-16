@@ -19,9 +19,13 @@ const TOKEN_LIFETIME_SECONDS = 3600;
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 // Drive が応答しないときに Worker を待たせ続けない。PDF のアップロードでも通常は数秒で終わる。
 const REQUEST_TIMEOUT_MS = 20_000;
-// 混雑（429）や一時的な障害（5xx）は少し待てば通ることが多いため、1回だけ送り直す。
-const RETRY_DELAY_MS = 800;
+// 混雑（429・403 の rate limit）や一時的な障害（5xx）は少し待てば通ることが多いため、Google の推奨に沿って
+// 間隔を延ばしながら（1秒・2秒に、重ならないよう最大1秒の揺らぎを足して）2回まで送り直す。
+const MAX_RETRIES = 2;
+const RETRY_BASE_DELAY_MS = 1000;
+const RETRY_JITTER_MS = 1000;
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
 
 export interface DriveItem {
   id: string;
@@ -64,6 +68,38 @@ export class GoogleDriveError extends Error {
     super(`Google Drive API の ${operation} が失敗しました（${status}${reason ? ` ${reason}` : ''}）`);
     this.name = 'GoogleDriveError';
   }
+}
+
+/**
+ * 画面に出すときの失敗の種類。
+ *   setup：保存先の共有ドライブ・鍵の設定の問題。時間をおいても直らないので、管理者に見てもらう。
+ *   busy：混雑・一時的な障害。少し待てば通る。
+ *   unknown：それ以外。
+ */
+export type DriveFailureKind = 'setup' | 'busy' | 'unknown';
+
+export function driveFailureKind(caught: unknown): DriveFailureKind {
+  if (caught instanceof GoogleDriveError) {
+    if (caught.status === 429 || caught.status >= 500) return 'busy';
+    if (caught.status === 403 && RATE_LIMIT_REASONS.has(caught.reason ?? '')) return 'busy';
+    // 鍵が無効になった・サービスアカウントが共有ドライブから外された、など。
+    if (caught.operation === 'token' || caught.status === 403) return 'setup';
+    return 'unknown';
+  }
+  // fetch の打ち切り（REQUEST_TIMEOUT_MS）。
+  if (caught instanceof Error && (caught.name === 'TimeoutError' || caught.name === 'AbortError')) return 'busy';
+  return 'unknown';
+}
+
+export const DRIVE_SETUP_MESSAGE = 'Googleドライブの保存先に書き込めませんでした。管理者に共有ドライブの設定を確認してもらってください。';
+export const DRIVE_BUSY_MESSAGE = 'Googleドライブが混み合っているか、一時的に応答していません。少し待ってからもう一度お試しください。';
+
+/** 失敗の種類に応じた、コーチがそのまま読める文。設定の問題でも一時的なものでもなければ fallback を使う。 */
+export function driveFailureMessage(caught: unknown, fallback: string) {
+  const kind = driveFailureKind(caught);
+  if (kind === 'setup') return DRIVE_SETUP_MESSAGE;
+  if (kind === 'busy') return DRIVE_BUSY_MESSAGE;
+  return fallback;
 }
 
 export interface ServiceAccountCredentials {
@@ -151,7 +187,19 @@ function query(params: Record<string, string>) {
   return new URLSearchParams({ supportsAllDrives: 'true', ...params }).toString();
 }
 
-export function createGoogleDriveClient(credentials: ServiceAccountCredentials, fetchImpl: Fetch = fetch): DriveClient {
+export interface DriveClientOptions {
+  /** 送り直す前に待つ。テストでは待たずに進める。 */
+  wait?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export function createGoogleDriveClient(
+  credentials: ServiceAccountCredentials,
+  fetchImpl: Fetch = fetch,
+  { wait = sleep, random = Math.random }: DriveClientOptions = {},
+): DriveClient {
   async function accessToken() {
     const cached = tokenCache.get(credentials.clientEmail);
     if (cached && cached.expiresAt > Date.now()) return cached.token;
@@ -168,13 +216,17 @@ export function createGoogleDriveClient(credentials: ServiceAccountCredentials, 
       const response = await fetchImpl(url, { ...init, headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (response.ok) return response;
       if (allowNotFound && response.status === 404) return null;
+      const reason = await errorReason(response);
       if (response.status === 401) tokenCache.delete(credentials.clientEmail);
-      const retryable = RETRYABLE_STATUSES.has(response.status) || response.status === 401;
-      if (attempt === 0 && retryable) {
-        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      // 401 はトークンを取り直して1回だけ。続けて 401 なら鍵の問題なので送り直さない。
+      const retryable = RETRYABLE_STATUSES.has(response.status)
+        || (response.status === 403 && RATE_LIMIT_REASONS.has(reason ?? ''))
+        || (response.status === 401 && attempt === 0);
+      if (attempt < MAX_RETRIES && retryable) {
+        await wait(RETRY_BASE_DELAY_MS * 2 ** attempt + Math.floor(random() * RETRY_JITTER_MS));
         continue;
       }
-      throw new GoogleDriveError(operation, response.status, await errorReason(response));
+      throw new GoogleDriveError(operation, response.status, reason);
     }
   }
 

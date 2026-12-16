@@ -234,7 +234,8 @@ export function AdminChildPage() {
                 </button>
               ) : null}
               {latestReport ? <Link className={styles.textLink} to={`/reports/${latestReport.id}`}>最新のレポート</Link> : null}
-              {child.driveFolderUrl ? <a className={styles.textLink} href={child.driveFolderUrl} target="_blank" rel="noopener noreferrer">Googleドライブのフォルダ</a> : null}
+              {/* 担当していなくても開ける。開くたびにフォルダをそろえる画面を通す。 */}
+              {me?.driveEnabled ? <a className={styles.textLink} href={`/children/${child.id}/drive`} target="_blank" rel="noopener noreferrer">Googleドライブのフォルダ</a> : null}
             </div>
           </header>
 

@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
 import type { AppContext, AppVariables, Env } from '../env';
+import { continueAfterResponse } from '../http/after-response';
 import { internalError, jsonError } from '../http/errors';
 import {
   addMemberByAdmin,
@@ -19,7 +20,7 @@ import {
   removeMemberByAdmin,
   transferOwnerByAdmin,
 } from '../services/admin';
-import { moveChildFolderToOwner } from '../services/report-drive';
+import { syncChildFolder } from '../services/report-drive';
 
 /**
  * 管理画面の API。管理者（メニュー構築サイトと同じ許可リスト）だけが使える。
@@ -109,9 +110,9 @@ adminRoutes.post('/children/:id/owner', async (context) => {
     return serviceError(context, caught, 'admin.children.transfer_owner');
   }
   // 共有コードでの移譲と同じく、Googleドライブのお子さまのフォルダも新しいオーナーのフォルダへ移す。
-  // 失敗しても移譲は止めない（次にレポートを保存したときにそろう）。
+  // 応答の後に行い、失敗しても移譲は止めない（フォルダを開くリンクとPDFの保存でそろえ直す）。
   const drive = context.get('drive')(context.env);
-  if (drive) await moveChildFolderToOwner(context.env, drive, childId);
+  if (drive) await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'move'));
   try {
     return await detailResponse(context, childId);
   } catch (caught) {

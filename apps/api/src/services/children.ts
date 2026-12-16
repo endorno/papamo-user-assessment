@@ -504,6 +504,18 @@ export async function setArchiveState(env: Env, childId: string, archived: boole
     .run();
 }
 
+/** 最初のレポートを作ったか（作った後は削除できない）。 */
+export async function childHasReport(env: Env, childId: string) {
+  const row = await dbFor(env)
+    .select({ id: reports.id })
+    .from(reports)
+    .innerJoin(assessments, eq(assessments.id, reports.assessmentId))
+    .where(eq(assessments.childId, childId))
+    .limit(1)
+    .get();
+  return Boolean(row);
+}
+
 export async function deleteChildBeforeFirstReport(env: Env, childId: string) {
   const db = dbFor(env);
   try {

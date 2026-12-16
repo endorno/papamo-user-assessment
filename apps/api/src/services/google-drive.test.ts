@@ -5,6 +5,10 @@ import type { Env } from '../env';
 import {
   connectGoogleDrive,
   createGoogleDriveClient,
+  DRIVE_BUSY_MESSAGE,
+  DRIVE_SETUP_MESSAGE,
+  driveFailureKind,
+  driveFailureMessage,
   GoogleDriveError,
   parseServiceAccountKey,
   type ServiceAccountCredentials,
@@ -127,23 +131,53 @@ describe('Googleドライブの REST クライアント', () => {
     expect(JSON.parse(trashed!.body)).toEqual({ trashed: true });
   });
 
-  it('一時的な障害は1回だけ送り直し、続けて失敗したら理由のコードだけを持つエラーにする', async () => {
+  it('混雑・一時的な障害は間隔を延ばしながら2回まで送り直し、続けて失敗したら理由のコードだけを持つエラーにする', async () => {
     const { credentials } = await testCredentials();
     const unavailable = () => Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+    const rateLimited = () => Response.json({ error: { errors: [{ reason: 'userRateLimitExceeded' }] } }, { status: 403 });
     const forbidden = Response.json(
       { error: { message: 'CR12345_はるとくん に書き込めません', errors: [{ reason: 'insufficientFilePermissions' }] } },
       { status: 403 },
     );
-    const fake = fakeFetch([unavailable(), Response.json({ id: 'folder-1' }), forbidden]);
-    const client = createGoogleDriveClient(credentials, fake.impl);
+    const fake = fakeFetch([
+      unavailable(), rateLimited(), Response.json({ id: 'folder-1' }),
+      unavailable(), unavailable(), unavailable(),
+      forbidden,
+    ]);
+    const waits: number[] = [];
+    const client = createGoogleDriveClient(credentials, fake.impl, {
+      wait: async (ms) => {
+        waits.push(ms);
+      },
+      random: () => 0.5,
+    });
 
+    // 503 と 403 の rate limit は送り直す。1回目は 1秒、2回目は 2秒に揺らぎ（ここでは 0.5秒）を足して待つ。
     await expect(client.createFolder('さとうコーチ', 'root')).resolves.toBe('folder-1');
+    expect(waits).toEqual([1500, 2500]);
+    // 3回続けて失敗したら、それ以上は送らない。
+    const busy = await client.createFolder('すずきコーチ', 'root').catch((caught: unknown) => caught);
+    expect(busy).toMatchObject({ status: 503 });
+    expect(driveFailureKind(busy)).toBe('busy');
+    // 権限の不足は送り直さない。
     const failure = await client.createFolder('はるとくん', 'root').catch((caught: unknown) => caught);
     expect(failure).toBeInstanceOf(GoogleDriveError);
     expect(failure).toMatchObject({ status: 403, reason: 'insufficientFilePermissions' });
     // ログに出るメッセージに、Google 側のメッセージ（ファイル名を含みうる）を載せない。
     expect((failure as Error).message).not.toContain('はるとくん');
-    expect(fake.requests).toHaveLength(3);
+    expect(fake.requests).toHaveLength(7);
+  });
+
+  it('失敗を、設定の問題・一時的なもの・それ以外に分けて画面の文にする', () => {
+    const fallback = 'フォルダを開けませんでした。';
+    expect(driveFailureMessage(new GoogleDriveError('create_folder', 403, 'insufficientFilePermissions'), fallback)).toBe(DRIVE_SETUP_MESSAGE);
+    expect(driveFailureMessage(new GoogleDriveError('token', 400, 'invalid_grant'), fallback)).toBe(DRIVE_SETUP_MESSAGE);
+    expect(driveFailureMessage(new GoogleDriveError('token', 503), fallback)).toBe(DRIVE_BUSY_MESSAGE);
+    expect(driveFailureMessage(new GoogleDriveError('update', 429), fallback)).toBe(DRIVE_BUSY_MESSAGE);
+    expect(driveFailureMessage(new GoogleDriveError('update', 403, 'rateLimitExceeded'), fallback)).toBe(DRIVE_BUSY_MESSAGE);
+    expect(driveFailureMessage(new DOMException('timed out', 'TimeoutError'), fallback)).toBe(DRIVE_BUSY_MESSAGE);
+    expect(driveFailureMessage(new GoogleDriveError('update', 400, 'badRequest'), fallback)).toBe(fallback);
+    expect(driveFailureMessage(new Error('記録できませんでした。'), fallback)).toBe(fallback);
   });
 });
 

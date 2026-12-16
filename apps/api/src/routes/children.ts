@@ -3,6 +3,7 @@ import {
   assessmentCreateResponseSchema,
   childCreateRequestSchema,
   childDetailResponseSchema,
+  childDriveFolderResponseSchema,
   childImportRequestSchema,
   childImportResponseSchema,
   childPatchRequestSchema,
@@ -12,10 +13,12 @@ import {
 import { Hono } from 'hono';
 
 import type { AppContext, AppVariables, Env } from '../env';
+import { continueAfterResponse } from '../http/after-response';
 import { internalError, jsonError } from '../http/errors';
 import {
   assertCanTakeChild,
   childById,
+  childHasReport,
   ChildLimitError,
   createChild,
   deleteChildBeforeFirstReport,
@@ -28,7 +31,11 @@ import {
   setArchiveState,
 } from '../services/children';
 import { AssessmentServiceError, createAssessment } from '../services/assessments';
-import { moveChildFolderToOwner } from '../services/report-drive';
+import { driveFailureKind, driveFailureMessage } from '../services/google-drive';
+import { childFolderName, logDriveFailure, openChildFolder, syncChildFolder, trashChildFolder } from '../services/report-drive';
+
+const REPORTED_CHILD_MESSAGE = '最初のレポートを作成したお子さまは削除できません。';
+const OPEN_FOLDER_FAILED_MESSAGE = 'Googleドライブのフォルダを開けませんでした。少し待ってからもう一度お試しください。続くときは管理者に連絡してください。';
 
 export const childrenRoutes = new Hono<{
   Bindings: Env;
@@ -55,6 +62,10 @@ childrenRoutes.post('/', async (context) => {
 
   try {
     const child = await createChild(context.env, context.get('coach').id, parsed.data);
+    // Googleドライブのお子さまのフォルダは登録した時点で作る（最初のレポートの前から開けるように）。
+    // 数秒かかるため、登録の応答は待たせない。失敗しても最初のレポートを保存するときに作る。
+    const drive = context.get('drive')(context.env);
+    if (drive) await continueAfterResponse(context, syncChildFolder(context.env, drive, child.id, 'create'));
     return context.json(childResponseSchema.parse({ child }), 201);
   } catch (caught) {
     if (caught instanceof ChildLimitError) {
@@ -87,9 +98,10 @@ childrenRoutes.post('/import', async (context) => {
     return jsonError(context, 'conflict', new ChildLimitError().message, 409);
   }
   // Googleドライブのお子さまのフォルダも、新しいオーナーのフォルダへ移す（新しいオーナーが Drive で開けるように）。
+  // 数秒かかるため応答の後に行う。失敗しても、フォルダを開くリンクとPDFの保存でそろえ直す。
   const drive = context.get('drive')(context.env);
   if (result.kind === 'owner' && drive) {
-    await moveChildFolderToOwner(context.env, drive, result.childId);
+    await continueAfterResponse(context, syncChildFolder(context.env, drive, result.childId, 'move'));
   }
   const child = await getChildForCoach(context.env, result.childId, context.get('coach').id);
   if (!child) {
@@ -163,6 +175,15 @@ childrenRoutes.patch('/:id', async (context) => {
     return jsonError(context, 'validation', '入力内容を確認してください。', 400);
   }
   await patchChild(context.env, childId, parsed.data);
+  // フォルダ名（会員番号_お名前敬称）が変わるときは、Googleドライブのフォルダ名もその場で合わせる。
+  // 仮の会員番号で登録して後から直すことが多く、最初のレポートまで仮の名前のフォルダを残さないため。
+  const drive = context.get('drive')(context.env);
+  const renamed = childFolderName(current) !== childFolderName({
+    memberNumber: parsed.data.memberNumber ?? current.memberNumber,
+    name: parsed.data.name ?? current.name,
+    honorific: parsed.data.honorific ?? current.honorific,
+  });
+  if (drive && renamed) await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'rename'));
   const serialized = await getChildForCoach(context.env, childId, context.get('coach').id);
   if (!serialized) {
     return jsonError(context, 'internal', '更新結果を読み込めませんでした。', 500);
@@ -193,7 +214,8 @@ childrenRoutes.delete('/:id/membership', async (context) => {
 
 childrenRoutes.delete('/:id', async (context) => {
   const childId = context.req.param('id');
-  if (!(await childById(context.env, childId))) {
+  const child = await childById(context.env, childId);
+  if (!child) {
     return jsonError(context, 'not_found', 'お子さまが見つかりません。', 404);
   }
   const membership = await requireMembership(context.env, childId, context.get('coach').id);
@@ -203,10 +225,58 @@ childrenRoutes.delete('/:id', async (context) => {
   if (membership !== 'owner') {
     return jsonError(context, 'forbidden', 'お子さまの削除はオーナーのみ行えます。', 403);
   }
+  if (await childHasReport(context.env, childId)) {
+    return jsonError(context, 'conflict', REPORTED_CHILD_MESSAGE, 409);
+  }
+  // 登録時に作ったGoogleドライブのフォルダも、先にゴミ箱へ移す。削除した後では記録が無くなり、だれも片付けられない
+  // 空のフォルダが残るため、移せなかったら削除を止めて、もう一度押してもらう。
+  const drive = context.get('drive')(context.env);
+  if (drive && child.driveFolderId) {
+    try {
+      await trashChildFolder(drive, child.driveFolderId);
+    } catch (caught) {
+      logDriveFailure('trash_child_folder', { childId, folderId: child.driveFolderId }, caught);
+      const next = driveFailureKind(caught) === 'setup'
+        ? '管理者に共有ドライブの設定を確認してもらってください。'
+        : '少し待ってからもう一度お試しください。';
+      return jsonError(context, 'internal', `Googleドライブのフォルダをゴミ箱へ移せなかったため、削除を中止しました。${next}`, 500);
+    }
+  }
+  // 確かめてから削除するまでの間にレポートが作られた場合も、ここで止まる（ゴミ箱へ移したフォルダは、次に開いたときに作り直す）。
   if (!(await deleteChildBeforeFirstReport(context.env, childId))) {
-    return jsonError(context, 'conflict', '最初のレポートを作成したお子さまは削除できません。', 409);
+    return jsonError(context, 'conflict', REPORTED_CHILD_MESSAGE, 409);
   }
   return context.body(null, 204);
+});
+
+/**
+ * Googleドライブのお子さまのフォルダを開く。リンクを押すたびにフォルダをそろえて（無ければ作り、名前・場所を直し、
+ * 消されていれば作り直して）から URL を返す。裏の処理が失敗していても、コーチがここから開けば直る。
+ * 担当していない管理者も開ける（お子さまの記録は書き換えず、Drive のフォルダをそろえるだけのため）。
+ */
+childrenRoutes.post('/:id/drive-folder', async (context) => {
+  const drive = context.get('drive')(context.env);
+  if (!drive) {
+    return jsonError(context, 'not_found', 'Googleドライブへの保存は設定されていません。', 404);
+  }
+  const childId = context.req.param('id');
+  if (!(await childById(context.env, childId))) {
+    return jsonError(context, 'not_found', 'お子さまが見つかりません。', 404);
+  }
+  const membership = await requireMembership(context.env, childId, context.get('coach').id);
+  if (!membership && !context.get('isAdmin')) {
+    return jsonError(context, 'forbidden', 'このお子さまのフォルダを開く権限がありません。', 403);
+  }
+  try {
+    const opened = await openChildFolder(context.env, drive, childId, { byOwner: membership === 'owner' });
+    return context.json(childDriveFolderResponseSchema.parse(opened));
+  } catch (caught) {
+    if (caught instanceof AssessmentServiceError) {
+      return jsonError(context, caught.code, caught.message, caught.status);
+    }
+    logDriveFailure('open_child_folder', { childId }, caught);
+    return jsonError(context, 'internal', driveFailureMessage(caught, OPEN_FOLDER_FAILED_MESSAGE), 500);
+  }
 });
 
 async function archive(context: AppContext, archived: boolean) {

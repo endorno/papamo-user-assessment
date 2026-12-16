@@ -444,7 +444,8 @@ describe('レポート', () => {
     expect(body.html).toContain('data-coach-only');
     // 保存状態の案内は紙面に入れない。
     expect(body.html).not.toContain('Googleドライブに保存');
-    expect(screen.getByRole('link', { name: 'フォルダを開く' })).toHaveAttribute('href', 'https://drive.google.com/drive/folders/child-folder');
+    // フォルダは開くたびにそろえる画面を通す（保存の後に Drive 上で動かされていても直る）。
+    expect(screen.getByRole('link', { name: 'フォルダを開く' })).toHaveAttribute('href', '/children/01K7A3B4C5D6E7F8G9HJKM7K3Q/drive');
     // コーチ向けはダウンロードではなく、Googleドライブのファイルで開く。
     expect(screen.queryByRole('button', { name: 'コーチ向けPDF' })).not.toBeInTheDocument();
     const coachLink = screen.getByRole('link', { name: 'コーチ向けPDF（Googleドライブ）' });
