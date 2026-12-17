@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { genderSchema, gradeCodeSchema, honorificSchema } from './assessment';
+import { childCreateRequestSchema, genderSchema, gradeCodeSchema, honorificSchema } from './assessment';
 import { childScheduleStateSchema, childViewSchema } from './child';
 
 /**
@@ -131,7 +131,12 @@ export const adminCoachesResponseSchema = z.object({
   coaches: z.array(adminCoachSummarySchema),
 });
 
-export const adminAuditActionSchema = z.enum(['add_member', 'transfer_owner', 'remove_member']);
+/** 管理者が、ほかのコーチをオーナーにしてお子さまを登録する（AGENTS.md §2.2）。オーナーは必須。 */
+export const adminChildCreateRequestSchema = childCreateRequestSchema.extend({
+  ownerCoachId: z.string().min(1),
+});
+
+export const adminAuditActionSchema = z.enum(['add_member', 'transfer_owner', 'remove_member', 'create_child']);
 
 export const adminAuditLogSchema = z.object({
   id: z.string(),
@@ -184,3 +189,4 @@ export type AdminChildrenResponse = z.infer<typeof adminChildrenResponseSchema>;
 export type AdminChildDetail = z.infer<typeof adminChildDetailSchema>;
 export type AdminAuditAction = z.infer<typeof adminAuditActionSchema>;
 export type AdminAuditLog = z.infer<typeof adminAuditLogSchema>;
+export type AdminChildCreateRequest = z.infer<typeof adminChildCreateRequestSchema>;

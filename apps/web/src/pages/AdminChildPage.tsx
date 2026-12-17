@@ -55,6 +55,7 @@ function auditMessage(log: AdminAuditLog, coachById: ReadonlyMap<string, AdminCo
   const target = coachLabel(coachById.get(log.targetCoachId));
   if (log.action === 'add_member') return `${target}を担当に追加しました`;
   if (log.action === 'remove_member') return `${target}を担当から外しました`;
+  if (log.action === 'create_child') return `${target}をオーナーにして登録しました`;
   const previous = log.previousOwnerId ? `（元のオーナー：${coachLabel(coachById.get(log.previousOwnerId))}）` : '';
   return `${target}をオーナーにしました${previous}`;
 }

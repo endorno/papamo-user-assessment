@@ -1,5 +1,6 @@
 import {
   adminChildCoachRequestSchema,
+  adminChildCreateRequestSchema,
   adminChildDetailResponseSchema,
   adminChildrenQuerySchema,
   adminChildrenResponseSchema,
@@ -14,6 +15,7 @@ import { internalError, jsonError } from '../http/errors';
 import {
   addMemberByAdmin,
   AdminServiceError,
+  createChildByAdmin,
   getAdminChild,
   listAdminChildren,
   listAdminCoaches,
@@ -82,6 +84,34 @@ adminRoutes.get('/coaches', async (context) => {
 adminRoutes.get('/children/:id', async (context) => {
   try {
     return await detailResponse(context, context.req.param('id'));
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.get');
+  }
+});
+
+// ほかのコーチをオーナーにして登録する。登録した管理者は担当に入らない（一覧のコーチ向けの登録は `POST /children`）。
+adminRoutes.post('/children', async (context) => {
+  let body: unknown;
+  try {
+    body = await context.req.json();
+  } catch {
+    return jsonError(context, 'validation', '入力内容を確認してください。', 400);
+  }
+  const parsed = adminChildCreateRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(context, 'validation', 'オーナー・名前・会員番号・学年・入会月を確認してください。', 400);
+  }
+  let childId: string;
+  try {
+    childId = (await createChildByAdmin(context.env, context.get('coach').id, parsed.data)).id;
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.create');
+  }
+  // お子さまのフォルダは、ふつうの登録と同じく応答の後に作る（オーナーのコーチフォルダの下。失敗しても登録は成功）。
+  const drive = context.get('drive')(context.env);
+  if (drive) await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'create'));
+  try {
+    return context.json(adminChildDetailResponseSchema.parse(await getAdminChild(context.env, childId)), 201);
   } catch (caught) {
     return serviceError(context, caught, 'admin.children.get');
   }

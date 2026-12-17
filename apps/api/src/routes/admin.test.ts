@@ -394,4 +394,94 @@ describe('管理画面の API', () => {
     expect((await postCoach(admin, `/admin/children/${child.id}/owner`, full.coachId)).status).toBe(409);
     expect((await adminDetail(admin, child.id)).auditLogs).toEqual([]);
   });
+
+  describe('管理者が、ほかのコーチをオーナーにして登録する（POST /admin/children）', () => {
+    const registration = { name: 'みらい', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-12', memberNumber: 'CR22222' };
+    const register = (client: TestClient, extra: Record<string, unknown>) =>
+      request(client, '/admin/children', { method: 'POST', body: JSON.stringify({ ...registration, ...extra }) });
+
+    it('指定したコーチがオーナーになり、管理者は担当に入らず、操作が記録に残る', async () => {
+      const coach = await createTestClient();
+      const admin = await createTestClient({ admin: true });
+      await onboard(coach, 'さとう');
+      await onboard(admin, '事務局');
+
+      const response = await register(admin, { ownerCoachId: coach.coachId });
+      expect(response.status).toBe(201);
+      const { child } = adminChildDetailResponseSchema.parse(await response.json());
+
+      expect(child).toMatchObject({ name: 'みらい', memberNumber: 'CR22222', createdBy: coach.coachId });
+      expect(childrenResponseSchema.parse(await (await request(coach, '/children')).json()).children.map((item) => item.id)).toEqual([child.id]);
+      expect(childrenResponseSchema.parse(await (await request(admin, '/children')).json()).children).toEqual([]);
+      const detail = await adminDetail(admin, child.id);
+      expect(detail.coaches).toEqual([expect.objectContaining({ coachId: coach.coachId, role: 'owner' })]);
+      expect(detail.auditLogs.map((log) => [log.action, log.actorCoachId, log.targetCoachId, log.previousOwnerId])).toEqual([
+        ['create_child', admin.coachId, coach.coachId, null],
+      ]);
+    });
+
+    it('管理者が自分をオーナーに選んでもよい（担当に入り、記録は残る）', async () => {
+      const admin = await createTestClient({ admin: true });
+      await onboard(admin, '事務局');
+
+      const { child } = adminChildDetailResponseSchema.parse(
+        await (await register(admin, { ownerCoachId: admin.coachId, memberNumber: 'CR22223' })).json(),
+      );
+
+      expect(childrenResponseSchema.parse(await (await request(admin, '/children')).json()).children.map((item) => item.id)).toEqual([child.id]);
+      expect((await adminDetail(admin, child.id)).auditLogs.map((log) => log.action)).toEqual(['create_child']);
+    });
+
+    it('管理者でないコーチは403で、お子さまは作られない', async () => {
+      const coach = await createTestClient();
+      const other = await createTestClient();
+      await onboard(coach);
+      await onboard(other);
+
+      const response = await register(coach, { ownerCoachId: other.coachId });
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'forbidden' } });
+      expect(childrenResponseSchema.parse(await (await request(other, '/children')).json()).children).toEqual([]);
+      expect(childrenResponseSchema.parse(await (await request(coach, '/children')).json()).children).toEqual([]);
+    });
+
+    it('オーナーを選ばないと400で、お子さまは作られない', async () => {
+      const admin = await createTestClient({ admin: true });
+      await onboard(admin, '事務局');
+
+      const response = await register(admin, { memberNumber: 'CR22224' });
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'validation' } });
+      expect((await adminList(admin, { scope: 'all', q: 'CR22224' })).children).toEqual([]);
+    });
+
+    it('表示名を登録していないコーチ・存在しないコーチは404で、お子さまは作られない', async () => {
+      const notOnboarded = await createTestClient();
+      const admin = await createTestClient({ admin: true });
+      await onboard(admin, '事務局');
+      await request(notOnboarded, '/me');
+
+      for (const ownerCoachId of [notOnboarded.coachId, 'no-such-coach']) {
+        const response = await register(admin, { ownerCoachId, memberNumber: 'CR33333' });
+        expect(response.status).toBe(404);
+        await expect(response.json()).resolves.toMatchObject({ error: { code: 'not_found' } });
+      }
+      expect((await adminList(admin, { scope: 'all', q: 'CR33333' })).children).toEqual([]);
+    });
+
+    it(`担当が${MAX_ACTIVE_CHILDREN_PER_COACH}名に達したコーチはオーナーにできず、409で止める`, async () => {
+      const full = await createTestClient();
+      const admin = await createTestClient({ admin: true });
+      await onboard(full);
+      await onboard(admin, '事務局');
+      await insertOwnedChildren(full.coachId, MAX_ACTIVE_CHILDREN_PER_COACH, '上限');
+
+      const response = await register(admin, { ownerCoachId: full.coachId, memberNumber: 'CR44444' });
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: 'conflict', message: expect.stringContaining('そのコーチ') },
+      });
+      expect((await adminList(admin, { scope: 'all', q: 'CR44444' })).children).toEqual([]);
+    });
+  });
 });

@@ -270,6 +270,9 @@ export function AdminChildrenPage() {
             title="すべてのお子さま"
             description="担当していないお子さまも見られます。レポートは閲覧だけで、入力を直すときは詳細から自分を担当に追加します。"
           />
+          <div className={adminStyles.pageActions}>
+            <Link className={styles.primaryButton} to="/admin/children/new">＋ ほかのコーチのお子さまを登録</Link>
+          </div>
 
           <section className={adminStyles.filterPanel} aria-label="絞り込み">
             <form className={`${adminStyles.filterField} ${adminStyles.searchField}`} role="search" onSubmit={submitSearch}>

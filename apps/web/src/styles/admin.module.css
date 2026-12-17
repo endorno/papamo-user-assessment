@@ -33,6 +33,13 @@
   color: var(--mute);
 }
 
+/* 一覧の上の操作（お子さまの登録） */
+.pageActions {
+  display: flex;
+  justify-content: flex-end;
+  margin: -6px 0 14px;
+}
+
 /* --- お子さま／コーチの切り替え --- */
 
 .tabs {

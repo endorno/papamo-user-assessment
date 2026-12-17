@@ -439,6 +439,29 @@ describe('お子さまの登録・登録情報の変更・削除とGoogleドラ�
     expect(idFromUrl((await childDetail(owner, child.id)).driveFolderUrl)).toBe(childFolder!.id);
   });
 
+  it('管理者がほかのコーチをオーナーにして登録すると、フォルダはオーナーのフォルダの下にでき、管理者のフォルダは作られない', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    const admin = await driveClient(drive, { admin: true });
+    await onboard(owner, 'さとう');
+    await onboard(admin, '事務局');
+
+    const executionContext = createExecutionContext();
+    const response = await request(admin, '/admin/children', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'あおい', honorific: 'kun', gradeCode: 'e1', joinedMonth: '2026-12', memberNumber: 'CR11112', ownerCoachId: owner.coachId,
+      }),
+    }, executionContext);
+    expect(response.status).toBe(201);
+    await waitOnExecutionContext(executionContext);
+
+    const coachFolders = drive.live(drive.rootFolderId, 'folder');
+    expect(coachFolders.map((folder) => folder.name)).toEqual([`さとうコーチ（${owner.coachId}）`]);
+    expect(drive.shares).toEqual([{ id: coachFolders[0]!.id, email: owner.email }]);
+    expect(drive.live(coachFolders[0]!.id, 'folder').map((folder) => folder.name)).toEqual(['CR11112_あおいくん']);
+  });
+
   it('続けて登録してもコーチのフォルダは1つにまとまる', async () => {
     const drive = new FakeDrive();
     const owner = await driveClient(drive);

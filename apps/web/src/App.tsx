@@ -21,6 +21,7 @@ const ReportPage = lazy(() => import('./pages/ReportPage').then((module) => ({ d
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({ default: module.ProfilePage })));
 const DriveFolderPage = lazy(() => import('./pages/DriveFolderPage').then((module) => ({ default: module.DriveFolderPage })));
 const AdminChildrenPage = lazy(() => import('./pages/AdminChildrenPage').then((module) => ({ default: module.AdminChildrenPage })));
+const AdminNewChildPage = lazy(() => import('./pages/AdminNewChildPage').then((module) => ({ default: module.AdminNewChildPage })));
 const AdminChildPage = lazy(() => import('./pages/AdminChildPage').then((module) => ({ default: module.AdminChildPage })));
 const AdminCoachesPage = lazy(() => import('./pages/AdminCoachesPage').then((module) => ({ default: module.AdminCoachesPage })));
 
@@ -198,6 +199,7 @@ export function App() {
               <Route element={<AdminOnly />}>
                 <Route path="/admin" element={<AdminChildrenPage />} />
                 <Route path="/admin/coaches" element={<AdminCoachesPage />} />
+                <Route path="/admin/children/new" element={<AdminNewChildPage />} />
                 <Route path="/admin/children/:id" element={<AdminChildPage />} />
               </Route>
             </Route>

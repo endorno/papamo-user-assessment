@@ -138,6 +138,7 @@ describe('管理画面：すべてのお子さま', () => {
     // オーナーのたなかコーチは60日以上使っていないので、行にも印を付ける。
     expect(screen.getByRole('link', { name: 'ゆいちゃん' }).closest('tr')).toHaveTextContent('たなかコーチ60日以上利用なし');
     expect(listUrls(fetchMock)).toEqual(['/api/admin/children']);
+    expect(screen.getByRole('link', { name: '＋ ほかのコーチのお子さまを登録' })).toHaveAttribute('href', '/admin/children/new');
 
     // 入力中でも状態は完了した回で決め、入力中の回は「最後のアセスメント」の欄に添える。
     const drafting = screen.getByRole('link', { name: 'はるとくん' }).closest('tr')!;
@@ -286,6 +287,7 @@ const detail: AdminChildDetail = {
   ],
   auditLogs: [
     { id: 'log-1', action: 'transfer_owner', actorCoachId: 'admin-1', targetCoachId: 'coach-b', previousOwnerId: 'coach-a', createdAt: '2026-11-01T03:00:00.000Z' },
+    { id: 'log-0', action: 'create_child', actorCoachId: 'admin-1', targetCoachId: 'coach-a', previousOwnerId: null, createdAt: '2026-10-01T03:00:00.000Z' },
   ],
 };
 
@@ -314,6 +316,7 @@ describe('管理画面：お子さまの詳細', () => {
       .toHaveAttribute('href', '/reports/assessment-9');
     expect(screen.getByRole('region', { name: '管理者による操作の記録' }))
       .toHaveTextContent('たなかコーチをオーナーにしました（元のオーナー：さとうコーチ）');
+    expect(screen.getByRole('region', { name: '管理者による操作の記録' })).toHaveTextContent('さとうコーチをオーナーにして登録しました');
     // 担当していない管理者には子どもページを出さず、自分を担当に追加する導線を出す。
     expect(screen.queryByRole('link', { name: '子どもページを開く' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '自分を担当に追加' })).toBeInTheDocument();

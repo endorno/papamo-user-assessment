@@ -148,7 +148,7 @@ export const reports = sqliteTable(
 );
 
 /**
- * 管理者による担当の付け外しの記録（AGENTS.md §2.2）。管理者がお子さまを見たことは記録しない。
+ * 管理者による担当の付け外し・代理登録の記録（AGENTS.md §2.2）。管理者がお子さまを見たことは記録しない。
  * お子さまの名前などは持たず、ID だけを残す。お子さまを削除したら一緒に消える。
  */
 export const adminAuditLogs = sqliteTable(
@@ -164,7 +164,7 @@ export const adminAuditLogs = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [
-    check('admin_audit_logs_action', sql`${table.action} IN ('add_member', 'transfer_owner', 'remove_member')`),
+    check('admin_audit_logs_action', sql`${table.action} IN ('add_member', 'transfer_owner', 'remove_member', 'create_child')`),
     index('admin_audit_logs_child_id').on(table.childId, table.createdAt),
   ],
 );

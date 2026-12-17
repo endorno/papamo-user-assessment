@@ -22,7 +22,7 @@ import {
 import type { ChildCreateRequest, ChildPatchRequest } from '@papamo/shared';
 
 import { dbFor } from '../db/client';
-import { assessments, childCoaches, children, reports } from '../db/schema';
+import { adminAuditLogs, assessments, childCoaches, children, reports } from '../db/schema';
 import { isForeignKeyConstraintError, isUniqueConstraintError } from '../db/errors';
 import {
   currentInputOf,
@@ -252,7 +252,16 @@ export async function assertCanTakeChild(env: Env, coachId: string) {
   }
 }
 
-export async function createChild(env: Env, coachId: string, input: ChildCreateRequest) {
+/**
+ * お子さまを登録し、`coachId` をオーナーにする。
+ * 管理者がほかのコーチをオーナーにして登録するときは、`adminActorCoachId` に管理者を渡す（同じ batch で操作の記録を書く）。
+ */
+export async function createChild(
+  env: Env,
+  coachId: string,
+  input: ChildCreateRequest,
+  adminActorCoachId?: string,
+) {
   const db = dbFor(env);
   await assertCanTakeChild(env, coachId);
   const now = new Date().toISOString();
@@ -287,6 +296,17 @@ export async function createChild(env: Env, coachId: string, input: ChildCreateR
           role: 'owner',
           createdAt: now,
         }),
+        ...(adminActorCoachId
+          ? [db.insert(adminAuditLogs).values({
+            id: ulid(),
+            childId: row.id,
+            actorCoachId: adminActorCoachId,
+            action: 'create_child',
+            targetCoachId: coachId,
+            previousOwnerId: null,
+            createdAt: now,
+          })]
+          : []),
       ]);
       return serializeChild(row, 'owner', true);
     } catch (error) {

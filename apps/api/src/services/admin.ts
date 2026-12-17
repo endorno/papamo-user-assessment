@@ -6,11 +6,13 @@ import {
   ADMIN_SHARE_CODE_SEARCH_MIN_LENGTH,
   formatShareCode,
   lastDueAssessedOn,
+  MAX_ACTIVE_CHILDREN_PER_COACH,
   normalizeMemberNumber,
   normalizeShareCode,
   scheduleStateOf,
   todayInJst,
   type AdminAuditAction,
+  type AdminChildCreateRequest,
   type AdminChild,
   type AdminChildDetail,
   type AdminChildrenQuery,
@@ -26,7 +28,7 @@ import { dbFor } from '../db/client';
 import { isUniqueConstraintError } from '../db/errors';
 import { adminAuditLogs, assessments, childCoaches, children, coaches, reports } from '../db/schema';
 import type { Env } from '../env';
-import { assertCanTakeChild, assessmentProgressFrom, ChildLimitError, ownerTransferStatements } from './children';
+import { assertCanTakeChild, assessmentProgressFrom, ChildLimitError, createChild, ownerTransferStatements } from './children';
 import { gradeOf } from './child-row';
 import { driveFolderUrl } from './google-drive';
 
@@ -452,6 +454,24 @@ function auditLog(
     previousOwnerId: input.previousOwnerId ?? null,
     createdAt: now,
   });
+}
+
+/**
+ * 管理者が、ほかのコーチをオーナーにしてお子さまを登録する（AGENTS.md §2.2）。操作は記録に残す。
+ * 登録した管理者は担当に入らない（直すときは管理画面で自分を担当に追加する）。
+ */
+export async function createChildByAdmin(env: Env, actorCoachId: string, input: AdminChildCreateRequest) {
+  const { ownerCoachId, ...childInput } = input;
+  await assignableCoachOrThrow(env, ownerCoachId);
+  try {
+    return await createChild(env, ownerCoachId, childInput, actorCoachId);
+  } catch (caught) {
+    // 上限に当たったのは登録した管理者ではなく、オーナーにするコーチ。
+    if (caught instanceof ChildLimitError) {
+      throw new AdminServiceError('conflict', `そのコーチはすでに${MAX_ACTIVE_CHILDREN_PER_COACH}名のお子さまを担当しています。別のコーチを選ぶか、退会したお子さまをアーカイブしてもらってください。`);
+    }
+    throw caught;
+  }
 }
 
 const ALREADY_LINKED_MESSAGE = 'そのコーチはすでに担当しています。';
