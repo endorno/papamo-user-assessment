@@ -11,3 +11,5 @@ GOOGLE_SERVICE_ACCOUNT_KEY=
 # メールアドレスか Supabase のユーザーIDをカンマ区切りで。どちらかに当たれば管理者（lesson-admin と同じ判定）。
 # ADMIN_USER_EMAILS=
 # ADMIN_USER_IDS=
+# 保守用API（Googleドライブのフォルダをまとめて作る・一括登録。docs/google-drive.md・docs/bulk-import.md）を手元で試すときだけ書く。32文字以上。
+# MAINTENANCE_TOKEN=

@@ -26,7 +26,7 @@ function getJwks(env: Env): Jwks {
   return keys;
 }
 
-function bearerToken(authorization: string | undefined): string | null {
+export function bearerToken(authorization: string | undefined): string | null {
   if (!authorization) {
     return null;
   }

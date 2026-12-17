@@ -13,6 +13,7 @@ import { childrenRoutes } from './routes/children';
 import { assessmentsRoutes } from './routes/assessments';
 import { devToolsRoutes } from './routes/dev-tools';
 import { adminRoutes } from './routes/admin';
+import { maintenanceRoutes } from './routes/maintenance';
 import { renderReportPdf, type ReportPdfRenderer } from './services/report-pdf';
 import { connectGoogleDrive, driveFailureMessage, driveFolderUrl, type DriveConnector } from './services/google-drive';
 import { logDriveFailure, openCoachFolder } from './services/report-drive';
@@ -26,6 +27,10 @@ export function createApi(
     Bindings: Env;
     Variables: AppVariables;
   }>();
+
+  // 保守用API はコーチのログインではなく保守用のトークンで守るので、ログインの確認より前に置く
+  // （Hono は登録順に処理し、応答を返したらそこで止まる）。
+  app.route('/api/maintenance', maintenanceRoutes(drive));
 
   app.use('/api/*', auth);
   app.use('/api/*', onboardingMiddleware);

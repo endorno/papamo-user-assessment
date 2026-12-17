@@ -1,4 +1,5 @@
 export * from './assessment-diff';
+export * from './bulk-import';
 export * from './date';
 export * from './grade';
 export * from './member-number';

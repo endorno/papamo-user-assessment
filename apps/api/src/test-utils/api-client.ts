@@ -30,11 +30,16 @@ export interface TestClient {
 // .dev.vars に本物の鍵を置いた開発機でも、テストから Googleドライブへ書き込まないよう既定では切っておく。
 const driveDisabled: DriveConnector = () => null;
 
+/** `coachId`・`email` は、一括登録で先に入れたコーチとしてログインするときに渡す。 */
 export async function createTestClient(
-  { admin = false, ...options }: { renderPdf?: ReportPdfRenderer; drive?: DriveConnector; admin?: boolean } = {},
+  { admin = false, coachId = crypto.randomUUID(), email = `${coachId}@example.com`, ...options }: {
+    renderPdf?: ReportPdfRenderer;
+    drive?: DriveConnector;
+    admin?: boolean;
+    coachId?: string;
+    email?: string;
+  } = {},
 ): Promise<TestClient> {
-  const coachId = crypto.randomUUID();
-  const email = `${coachId}@example.com`;
   // 管理者はメールの許可リストで決まる（services/admin-access.ts）。大文字で入れて、大文字・小文字を問わないことも確かめる。
   const clientEnv: Env = admin ? { ...testEnv, ADMIN_USER_EMAILS: `other@example.com, ${email.toUpperCase()}` } : testEnv;
   const { privateKey, publicKey } = await generateKeyPair('ES256');

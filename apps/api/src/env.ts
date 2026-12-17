@@ -22,6 +22,11 @@ export type Env = Omit<
    * wrangler types は .dev.vars にあるときしか型を出さない。設定していない環境があるので optional で宣言する。
    */
   GOOGLE_SERVICE_ACCOUNT_KEY?: string;
+  /**
+   * 保守用API（/api/maintenance/*）のトークン。使うときだけ `wrangler secret put` で入れ、使い終わったら消す。
+   * 入っていない（または短すぎる）間は、保守用API は 404 を返す（routes/maintenance.ts）。
+   */
+  MAINTENANCE_TOKEN?: string;
 };
 
 export interface CoachRecord {
