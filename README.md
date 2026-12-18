@@ -4,10 +4,10 @@
 
 ## セットアップ
 
-Node.js と pnpm の版はリポジトリ直下の `mise.toml` で指定しています（Node.js 24 / pnpm 10.33.0）。[mise](https://mise.jdx.dev/) を入れ、リポジトリのルートで実行します。
+Node.js の版はリポジトリ直下の `.node-version`（本番ビルドの Workers Builds も読みます）、pnpm の版は `mise.toml` で指定しています（Node.js 24 / pnpm 10.33.0）。[mise](https://mise.jdx.dev/) を入れ、リポジトリのルートで実行します。
 
 ```bash
-mise trust && mise install   # mise.toml の Node.js / pnpm を入れる（初回だけ）
+mise trust && mise install   # .node-version の Node.js と mise.toml の pnpm を入れる（初回だけ）
 pnpm install
 pnpm -r build
 pnpm -r test

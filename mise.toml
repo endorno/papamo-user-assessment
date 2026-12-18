@@ -1,7 +1,13 @@
 # 開発ツールのバージョン（mise で管理）。初回は `mise trust && mise install` を実行する
-# - Node は本番ビルド（Workers Builds の既定 = 24 系）とメジャーバージョンをそろえる。
+# - Node の版は .node-version だけで決める。Workers Builds（本番ビルド）は mise.toml を読まず
+#   .node-version を読むため、ここに node を書くとローカルと本番ビルドの版が二重管理になる。
+#   mise は既定で .node-version を読まないので、このリポジトリに限って読ませる
+# - Node のメジャーは本番ビルド（Workers Builds の既定 = 24 系）とそろえる。
 #   Node 25 以降は組み込みの localStorage が jsdom のものを隠し、web のテストが落ちる
+# - Node の版を上げるのはセキュリティリリースが出たとき（~/develop/papamo/common-docs 参照）
 # - pnpm は package.json の packageManager と同じ版にそろえる（変えるときは両方直す）
+[settings]
+idiomatic_version_file_enable_tools = ["node"]
+
 [tools]
-node = "24"
 pnpm = "10.33.0"

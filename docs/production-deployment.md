@@ -53,7 +53,7 @@ Build variables and secrets に、Web が使う本番の Supabase の値を入�
 | `VITE_SUPABASE_URL` | `https://jcdmiynddgaunozwandd.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | `sb_publishable_` で始まる公開キー |
 
-この2つが無いか違う値だと、`apps/web/vite.config.ts` の確認でビルドが止まります（Workers Builds が付ける `WORKERS_CI=1` のときだけ確かめるので、手元の `pnpm -r build` には影響しません）。Node はビルドイメージの既定（24）、pnpm は `package.json` の `packageManager` の版が使われます。
+この2つが無いか違う値だと、`apps/web/vite.config.ts` の確認でビルドが止まります（Workers Builds が付ける `WORKERS_CI=1` のときだけ確かめるので、手元の `pnpm -r build` には影響しません）。Node はリポジトリ直下の `.node-version` の版、pnpm は `package.json` の `packageManager` の版が使われます。ダッシュボードの Build variables に `NODE_VERSION` は入れません（`.node-version` と両方あるときにどちらが効くかが公式ドキュメントに無いため）。`.node-version` を変えたら、`main` へ入れた後の最初のビルドのログで Node の版を確かめてください。
 
 ### 2. Supabase Auth と Google OAuth の URL 設定
 
