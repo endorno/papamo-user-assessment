@@ -1,4 +1,4 @@
-import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -6,8 +6,6 @@ export default defineConfig({
     cloudflareTest(async () => ({
       wrangler: { configPath: './wrangler.toml' },
       miniflare: {
-        // テスト用 workerd が対応する最新日付に合わせる。
-        compatibilityDate: '2026-08-08',
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
         },

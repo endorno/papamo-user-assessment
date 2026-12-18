@@ -178,8 +178,8 @@
 | ID 生成      | ulid                                                                                        |
 | スタイル     | 素の CSS（CSS Modules）。Tailwind は使わない。デザイントークンはモックの `:root` 変数を移植                           |
 | バリデーション  | zod（`packages/shared` に集約、API とフロントで共用）                                                     |
-| テスト      | Vitest（API は `@cloudflare/vitest-pool-workers`、web は jsdom + Testing Library、shared は node） |
-| パッケージ管理  | pnpm workspace（pnpm 10 / Node 22）                                                           |
+| テスト      | Vitest（API は `@cloudflare/vitest-plugin`、web は jsdom + Testing Library、shared は node） |
+| パッケージ管理  | pnpm workspace（pnpm 10 / Node 24）                                                           |
 | デプロイ     | 本番は Cloudflare Workers Builds（Git 連携）で `main` への push ごとに自動デプロイ。staging は任意のブランチ（基本は `develop`）から手動デプロイ |
 
 
@@ -187,7 +187,8 @@
 .
 ├── AGENTS.md
 ├── package.json                 # workspace ルート。lint/test/build を束ねる
-├── mise.toml                    # Node / pnpm の版（§4）
+├── .node-version                # Node の版。mise と Workers Builds の両方が読む（§4）
+├── mise.toml                    # pnpm の版と、mise に .node-version を読ませる設定（§4）
 ├── pnpm-workspace.yaml
 ├── reference/                   # 参照専用（ビルド・テスト対象外）
 │   ├── design-mock.html         # PdM 承認済みモック（v1）。画面構成・挙動の参考。項目定義の正は design-mock-v2.html
@@ -283,7 +284,7 @@ VITE_SUPABASE_ANON_KEY=...   # reference/papamo-lesson-admin/.env.local の同�
 - D1 のバインディング名は `DB`、`database_name` は `papamo-user-assessment`。ローカルは `wrangler dev` が `.wrangler/` 配下に自動で作る。
 - Browser Run のバインディング名は `BROWSER`。ローカルは `wrangler dev` が最初のPDF生成時に Chrome をダウンロードして起動する（初回だけ数十秒かかる）。ローカルの Chrome には絵文字フォントが無く、レポート内の一部の絵文字が □ になる。本番の Browser Run には Noto Color Emoji と日本語フォントが入っている。
 - Orca でワークツリーを作ると、`.worktreeinclude` に列挙した `.dev.vars` / `.env.local` / `.env.staging.local` が元のチェックアウトからコピーされ、`orca.yaml` の setup で `pnpm install` → `pnpm -r build` → ローカル D1 マイグレーションを行う。`node_modules` とローカル D1 はワークツリーごとに別々に持つ（共有しない）。
-- 動作環境：Node 24 / pnpm 10.33 / wrangler 4 で確認。Node と pnpm の版はリポジトリ直下の `mise.toml` で指定する（初回は `mise trust && mise install`。2026-12-04）。Node 25 以降は組み込みの `localStorage` が jsdom のものを隠して web のテストが落ちるため、手元でも Node 24 を使う。pnpm は `package.json` の `packageManager` とそろえる。`engines.node` は `>=22`。依存のバージョンは初回 install 時に最新安定版で解決し、**lockfile をコミットする**。
+- 動作環境：Node 24 / pnpm 10.33 / wrangler 4 で確認。Node の版はリポジトリ直下の `.node-version`（修正済みの完全な版。例 `24.24.0`）、pnpm の版は `mise.toml` で指定する（初回は `mise trust && mise install`）。Workers Builds（本番ビルド）は `mise.toml` を読まず `.node-version` を読むため、`mise.toml` に `node` を書かず、mise に `.node-version` を読ませて手元と本番ビルドの版を1か所で決める（2026-12-19。Node のセキュリティリリース対応。方針は `~/develop/papamo/common-docs/guides/node-version-pinning.md`）。版を上げるのはセキュリティリリースが出たときで、上げたら `main` へ入れた後の最初の本番ビルドのログで版を確かめる。Node 25 以降は組み込みの `localStorage` が jsdom のものを隠して web のテストが落ちるため、手元でも Node 24 を使う。pnpm は `package.json` の `packageManager` とそろえる。`engines.node` は `>=22`。依存のバージョンは初回 install 時に最新安定版で解決し、**lockfile をコミットする**。
 
 ### 4.1 公式リリース前のデータとマイグレーション
 
@@ -642,7 +643,7 @@ export interface ReportGenerator {
 ## 10. テスト
 
 - `packages/shared`：選択肢の文言を変えたあとの過去の文言の読み替え（`schema/former-texts.test.ts`。§6.1）・ルールエンジン・状態判定・日付計算・**学年の自動進級**（3/31 と 4/1 の境界、上限の高3で止まること）、**判定の中間状態 M1〜M6**（`report/logic.test.ts`。目標の語彙表は仕様の候補の表で固定）のユニットテスト。**モックの6人分のダミーデータ（`CHILDREN` / `ASSESS`）をフィクスチャ**（`fixtures/children.ts`）にして、レポート出力をスナップショットで固定する。初回・比較・5種目開放済み（c6 の3回目）・下書き途中（c3）が最低限のケース。
-- `apps/api`：`@cloudflare/vitest-pool-workers` で D1 マイグレーションを適用した上でルートを結合テスト。認証は JWKS を差し替えられるようにし、テスト用鍵で署名したトークンを使う。必須ケース：membership 無しの 403、オーナーのリンク解除 403、通常コード／オーナー移譲コードでの取り込み、draft 重複 409、Lv 未確定の complete が 400、完了済みの回の再編集では自動保存でレポートが変わらず、再 complete でレポートが上書きされて押したコーチが担当になる、レポート作成時の内容に戻せる、未反映の変更があると次の回を作れない（409）、担当が100名に達すると登録・取り込み・復元が 409、後続の回があるときの PATCH が 409、draft の DELETE と done の DELETE が 409、ext_unlocked の伝播、アーカイブ済みの子どもが一覧に出ない・書き込みが 409・復元できる、最初のレポート前は下書きと共有先ごと子どもを DELETE できる・レポート後は 409、会員番号なし・英数字以外の登録が 400、表示名未登録での 403 `onboarding_required`、管理者（担当外のレポートは読めて PDF も作れるが入力の取得・書き込みは 403、`/admin/*` は管理者以外 403、担当の追加・オーナー移譲・外すと記録、代理登録（`POST /admin/children`。指定したコーチがオーナー・管理者は担当に入らず記録が残る／管理者以外は 403／オーナーの指定が無ければ 400／表示名の無いコーチは 404／上限は 409。Drive のフォルダはオーナーの下）、上限での 409、一覧の状態・在籍の人数と状態の絞り込み・対応が必要な順、名前・会員番号（兄弟の重複）・共有コード・コーチの名前とメールでの検索と LIKE の記号のエスケープ、ページ分けと範囲外のページ、コーチの一覧の人数）、選択肢の文言を変える前に保存した行が一覧・子どもページ・入力画面・レポートで読め、次の回へ今の文言で引き継ぐ（`routes/former-texts.test.ts`。文言の変更は `vi.mock` で再現する。§6.1）、保守用API（トークンが無い・短い環境は 404、違うトークン・コーチのログインのトークンは 401、フォルダの無いお子さまだけに作りアーカイブ中には作らない、作れなかったお子さまをとばして流し直すとやり直す、設定の問題・混雑で止める。`routes/maintenance.test.ts`）、一括登録（コーチは表示名つきで作り、指定があれば登録済みの表示名も上書きし空欄なら変えず、最終利用は変えず、オンボーディングを出さない、お子さまは管理者の代理登録として記録が残り担当を付ける、`dryRun` は書き込まない、流し直しても作り直さず足りない担当だけを足す、オーナー違い・重なり・表示名の無いコーチ・上限は行ごとに止める。`routes/bulk-import.test.ts`）。
+- `apps/api`：`@cloudflare/vitest-plugin`（旧 `@cloudflare/vitest-pool-workers`。2026-12-19 に置き換え）で D1 マイグレーションを適用した上でルートを結合テスト。認証は JWKS を差し替えられるようにし、テスト用鍵で署名したトークンを使う。必須ケース：membership 無しの 403、オーナーのリンク解除 403、通常コード／オーナー移譲コードでの取り込み、draft 重複 409、Lv 未確定の complete が 400、完了済みの回の再編集では自動保存でレポートが変わらず、再 complete でレポートが上書きされて押したコーチが担当になる、レポート作成時の内容に戻せる、未反映の変更があると次の回を作れない（409）、担当が100名に達すると登録・取り込み・復元が 409、後続の回があるときの PATCH が 409、draft の DELETE と done の DELETE が 409、ext_unlocked の伝播、アーカイブ済みの子どもが一覧に出ない・書き込みが 409・復元できる、最初のレポート前は下書きと共有先ごと子どもを DELETE できる・レポート後は 409、会員番号なし・英数字以外の登録が 400、表示名未登録での 403 `onboarding_required`、管理者（担当外のレポートは読めて PDF も作れるが入力の取得・書き込みは 403、`/admin/*` は管理者以外 403、担当の追加・オーナー移譲・外すと記録、代理登録（`POST /admin/children`。指定したコーチがオーナー・管理者は担当に入らず記録が残る／管理者以外は 403／オーナーの指定が無ければ 400／表示名の無いコーチは 404／上限は 409。Drive のフォルダはオーナーの下）、上限での 409、一覧の状態・在籍の人数と状態の絞り込み・対応が必要な順、名前・会員番号（兄弟の重複）・共有コード・コーチの名前とメールでの検索と LIKE の記号のエスケープ、ページ分けと範囲外のページ、コーチの一覧の人数）、選択肢の文言を変える前に保存した行が一覧・子どもページ・入力画面・レポートで読め、次の回へ今の文言で引き継ぐ（`routes/former-texts.test.ts`。文言の変更は `vi.mock` で再現する。§6.1）、保守用API（トークンが無い・短い環境は 404、違うトークン・コーチのログインのトークンは 401、フォルダの無いお子さまだけに作りアーカイブ中には作らない、作れなかったお子さまをとばして流し直すとやり直す、設定の問題・混雑で止める。`routes/maintenance.test.ts`）、一括登録（コーチは表示名つきで作り、指定があれば登録済みの表示名も上書きし空欄なら変えず、最終利用は変えず、オンボーディングを出さない、お子さまは管理者の代理登録として記録が残り担当を付ける、`dryRun` は書き込まない、流し直しても作り直さず足りない担当だけを足す、オーナー違い・重なり・表示名の無いコーチ・上限は行ごとに止める。`routes/bulk-import.test.ts`）。
 - `apps/web`：主要コンポーネント（Lvリスト、状態バッジ、レポートの初回/比較切替）を Testing Library で。E2E は初期リリースでは行わない。
 - PR には必ず該当テストを含める。`pnpm -r test && pnpm -r typecheck && pnpm -r lint` が通らないものはマージしない。
 
@@ -666,7 +667,7 @@ export interface ReportGenerator {
   - Deploy command: `pnpm --filter @papamo/api exec wrangler deploy`
   - Root directory: リポジトリルート
   - Build variables: `VITE_SUPABASE_URL`・`VITE_SUPABASE_ANON_KEY`（lesson-admin 本番の値）。Web は `apps/web/vite.config.ts` で、Workers Builds（`WORKERS_CI=1`）の production ビルドのときだけ本番の Supabase を指しているか確かめ、違えばビルドを止める（手元の `pnpm -r build` はローカルの Supabase で組むので確かめない）
-  - Node と pnpm のバージョンは、ビルドイメージの既定（Node 24）と `package.json` の `packageManager` で決まる
+  - Node のバージョンはリポジトリ直下の `.node-version`、pnpm は `package.json` の `packageManager` で決まる。ダッシュボードの `NODE_VERSION` は設定しない（`.node-version` と両方あるときの優先順位が公式ドキュメントに無いため。2026-12-19）
 - `apps/api/wrangler.toml` の最上位が本番、`[env.staging]` が staging。ローカルは `.dev.vars` で `[vars]` を上書きする（§4）。本番の D1 には固定の `preview_database_id`（`0000…`）を付けている。ローカル（`wrangler dev`・`--local`）の D1 の保存先は `preview_database_id`（無ければ `database_id`）で決まるため、本番の ID と切り離し、ID を変えてもローカルの DB が空の別物にならないようにする。デプロイとリモートの操作は `database_id` を使う。
 - `workers_dev`・`preview_urls` は本番・staging とも無効にし、カスタムドメインだけで公開する。
   未定義の `/api/*` は Hono 側で JSON の 404 を返す（SPA のフォールバックに流さない）。
@@ -682,7 +683,7 @@ export interface ReportGenerator {
 
 各マイルストーンは動く状態でマージできる単位。順番を守る。
 
-1. **M0 足場**：workspace（pnpm-workspace.yaml + ルート package.json に build/test/lint/typecheck）、shared/api/web の雛形、ESLint 9（flat config。ルートに共通設定を置き各パッケージから読む）、`wrangler dev` で `/api/health` が返る、Vitest 3種（shared=node / api=vitest-pool-workers / web=jsdom）が空で通る、`apps/api/wrangler.toml`（§11）と `.dev.vars.example`、Workers Builds 設定。
+1. **M0 足場**：workspace（pnpm-workspace.yaml + ルート package.json に build/test/lint/typecheck）、shared/api/web の雛形、ESLint 9（flat config。ルートに共通設定を置き各パッケージから読む）、`wrangler dev` で `/api/health` が返る、Vitest 3種（shared=node / api=vitest-plugin / web=jsdom）が空で通る、`apps/api/wrangler.toml`（§11）と `.dev.vars.example`、Workers Builds 設定。
 2. **M1 認証**：JWKS 検証ミドルウェア、`/me`、ログイン画面、オンボーディング（表示名）。
 3. **M2 子ども**：スキーマ &amp; マイグレーション、`/children` 一式、学年マスタと自動進級、共有コード2種、取り込み・オーナー移譲・リンク解除、アーカイブ／復元・削除、一覧画面（状態バッジは M3 で本実装）。
 4. **M3 アセスメント**：下書き作成・破棄・自動保存・complete 検証、1ビュー入力画面、状態判定。
