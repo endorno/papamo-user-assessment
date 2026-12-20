@@ -46,12 +46,16 @@ describe('一括登録：お子さまの行', () => {
     expect(parsed({ memberNumber: '１２３４５' }).child.memberNumber).toBe('CR12345');
     expect(parsed({ memberNumber: ' cr12345 ' }).child.memberNumber).toBe('CR12345');
     expect(parsed({ memberNumber: 'ＣＲ００１２３' }).child.memberNumber).toBe('CR00123');
+    // 桁数は決めていない。
+    expect(parsed({ memberNumber: '123456' }).child.memberNumber).toBe('CR123456');
+    expect(parsed({ memberNumber: 'CR1234' }).child.memberNumber).toBe('CR1234');
   });
 
-  it('会員番号が空・桁違いなら、直し方を添えて止める', () => {
+  it('会員番号が空・数字以外を含む・長すぎるなら、直し方を添えて止める', () => {
     expect(errorOf({ memberNumber: '' })).toContain('CR00000（仮の番号）');
-    expect(errorOf({ memberNumber: '123' })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
-    expect(errorOf({ memberNumber: 'CR123456' })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
+    expect(errorOf({ memberNumber: 'CR1234A' })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
+    expect(errorOf({ memberNumber: 'CR12-345' })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
+    expect(errorOf({ memberNumber: '1'.repeat(21) })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
     expect(errorOf({ memberNumber: 'AB12345' })).toBe(MEMBER_NUMBER_FORMAT_MESSAGE);
   });
 
@@ -111,7 +115,7 @@ describe('一括登録：お子さまの行', () => {
   });
 
   it('直す必要のある欄をまとめて伝える（1つずつ直して流し直さなくてよいように）', () => {
-    const error = errorOf({ memberNumber: '1', honorific: '', grade: '', joinedMonth: '', ownerEmail: '' });
+    const error = errorOf({ memberNumber: '12-AB', honorific: '', grade: '', joinedMonth: '', ownerEmail: '' });
     expect(error).toContain(MEMBER_NUMBER_FORMAT_MESSAGE);
     expect(error).toContain('敬称は');
     expect(error).toContain('学年は');

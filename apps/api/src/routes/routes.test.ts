@@ -309,17 +309,16 @@ describe('API ルート結合', () => {
     expect(draftDeletion.status).toBe(204);
   });
 
-  it('会員番号は登録で必須にし、「CR」＋半角数字5桁だけを受け付け、あとから直せる', async () => {
+  it('会員番号は登録で必須にし、「CR」＋半角数字（桁数は問わない）だけを受け付け、あとから直せる', async () => {
     const client = await createTestClient();
     await onboard(client);
     const input = { name: 'かい', honorific: 'kun', gradeCode: 'e1', joinedMonth: '2026-09' };
     for (const body of [
       input,
       { ...input, memberNumber: '12345' },
-      { ...input, memberNumber: 'CR1234' },
-      { ...input, memberNumber: 'CR123456' },
-      { ...input, memberNumber: 'CR12345678' },
+      { ...input, memberNumber: 'CR' },
       { ...input, memberNumber: 'CR1234A' },
+      { ...input, memberNumber: `CR${'1'.repeat(21)}` },
     ]) {
       const response = await request(client, '/children', { method: 'POST', body: JSON.stringify(body) });
       expect(response.status).toBe(400);
@@ -332,10 +331,13 @@ describe('API ルート結合', () => {
     expect(child.memberNumber).toBe('CR01234');
 
     expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR' }) })).status).toBe(400);
-    expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR0000000' }) })).status).toBe(400);
-    const patched = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR87654' }) });
-    expect(patched.status).toBe(200);
-    expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe('CR87654');
+    expect((await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR12-34' }) })).status).toBe(400);
+    // 5桁でなくても（6桁・4桁でも）直せる。
+    for (const memberNumber of ['CR876543', 'CR8765']) {
+      const patched = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber }) });
+      expect(patched.status).toBe(200);
+      expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe(memberNumber);
+    }
   });
 
   it('存在しない年月とマスタ外のつまずきを400で拒否する', async () => {

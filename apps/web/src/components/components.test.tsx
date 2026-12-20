@@ -44,24 +44,27 @@ describe('共通UI', () => {
     expect(screen.getByText('CR00000', { exact: false })).toHaveAttribute('title', expect.stringContaining('仮の会員番号'));
   });
 
-  it('会員番号の入力欄は「CR」を欄の外に固定し、半角数字5桁に絞る（全角はそろえ、貼り付けた「CR」は落とす）', () => {
+  it('会員番号の入力欄は「CR」を欄の外に固定し、半角数字に絞る（桁数は問わない。全角はそろえ、貼り付けた「CR」は落とす）', () => {
     const onChange = vi.fn();
     render(<><label htmlFor="member-number">会員番号</label><MemberNumberInput id="member-number" value="" onChange={onChange} /></>);
     const input = screen.getByLabelText('会員番号');
     expect(input).toBeRequired();
     expect(input).toHaveAttribute('inputmode', 'numeric');
     expect(screen.getByText('CR')).toBeInTheDocument();
-    expect(input).toHaveAccessibleDescription(expect.stringContaining('半角数字5桁'));
+    // 桁数が決まっていないことが伝わるよう、例は5桁と6桁の2つを見せる。
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('半角数字で入力してください（例：12345、123456）'));
     expect(input).toHaveAccessibleDescription(expect.stringContaining('00000'));
 
     fireEvent.change(input, { target: { value: '１２３４５' } });
     expect(onChange).toHaveBeenLastCalledWith('12345');
-    fireEvent.change(input, { target: { value: 'ｃｒ12345' } });
-    expect(onChange).toHaveBeenLastCalledWith('12345');
+    fireEvent.change(input, { target: { value: 'ｃｒ123456' } });
+    expect(onChange).toHaveBeenLastCalledWith('123456');
+    fireEvent.change(input, { target: { value: '1234567' } });
+    expect(onChange).toHaveBeenLastCalledWith('1234567');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('会員番号の入力欄は数字以外と6桁目を受け付けず、理由を欄の下に出す', () => {
+  it('会員番号の入力欄は数字以外と上限の20桁を超える分を受け付けず、理由を欄の下に出す', () => {
     const onChange = vi.fn();
     render(<><label htmlFor="member-number">会員番号</label><MemberNumberInput id="member-number" value="1234" onChange={onChange} /></>);
     const input = screen.getByLabelText('会員番号');
@@ -71,9 +74,14 @@ describe('共通UI', () => {
     expect(screen.getByRole('status')).toHaveTextContent('数字以外は入力できません');
 
     onChange.mockClear();
-    fireEvent.change(input, { target: { value: '123456' } });
+    fireEvent.change(input, { target: { value: '1'.repeat(20) } });
+    expect(onChange).toHaveBeenLastCalledWith('1'.repeat(20));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    onChange.mockClear();
+    fireEvent.change(input, { target: { value: '1'.repeat(21) } });
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('5桁より長い入力は受け付けていません');
+    expect(screen.getByRole('status')).toHaveTextContent('20桁より長い入力は受け付けていません');
 
     // 欄を離れたら案内を消す。
     fireEvent.blur(input);

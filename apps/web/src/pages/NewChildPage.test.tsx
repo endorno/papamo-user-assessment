@@ -114,7 +114,7 @@ describe('お子さま登録', () => {
     const memberNumber = screen.getByLabelText('会員番号');
     expect(memberNumber).toBeRequired();
     expect(memberNumber).toHaveValue('00000');
-    expect(memberNumber).toHaveAccessibleDescription(expect.stringContaining('半角数字5桁'));
+    expect(memberNumber).toHaveAccessibleDescription(expect.stringContaining('例：12345、123456'));
     fireEvent.change(screen.getByLabelText('お名前（下の名前）'), { target: { value: 'ゆい' } });
     fireEvent.change(screen.getByLabelText('現在の学年'), { target: { value: 'e1' } });
     fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
@@ -124,7 +124,7 @@ describe('お子さま登録', () => {
     expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ memberNumber: 'CR00000' });
   });
 
-  it('会員番号は半角数字5桁だけを受け付け、桁が足りないときは登録前に止める。全角と貼り付けた「CR」はそろえる', async () => {
+  it('会員番号は半角数字だけを桁数を問わずに受け付け、空欄では登録しない。全角と貼り付けた「CR」はそろえる', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ child: created }, 201)));
     renderNewChildPage();
 
@@ -132,23 +132,23 @@ describe('お子さま登録', () => {
     fireEvent.change(screen.getByLabelText('お名前（下の名前）'), { target: { value: 'ゆい' } });
     fireEvent.change(screen.getByLabelText('現在の学年'), { target: { value: 'e1' } });
 
-    // 数字以外と6桁目は入らない。
+    // 数字以外と、上限の20桁を超える分は入らない。
     fireEvent.change(memberNumber, { target: { value: '1234a' } });
     expect(memberNumber).toHaveValue('1234');
-    fireEvent.change(memberNumber, { target: { value: '123456' } });
+    fireEvent.change(memberNumber, { target: { value: '1'.repeat(21) } });
     expect(memberNumber).toHaveValue('1234');
 
-    // 4桁のままでは登録しない。
+    // 空欄では登録しない。
+    fireEvent.change(memberNumber, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('「CR」に続く半角数字5桁');
-    expect(memberNumber).toHaveAttribute('aria-invalid', 'true');
     expect(fetch).not.toHaveBeenCalled();
 
-    fireEvent.change(memberNumber, { target: { value: 'ＣＲ１２３４５' } });
-    expect(memberNumber).toHaveValue('12345');
+    // 5桁でなくても（6桁でも）登録できる。
+    fireEvent.change(memberNumber, { target: { value: 'ＣＲ１２３４５６' } });
+    expect(memberNumber).toHaveValue('123456');
     fireEvent.click(screen.getByRole('button', { name: 'この内容で登録する' }));
     await screen.findByText('子ども一覧です');
     const createCall = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith('/api/children'));
-    expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ memberNumber: 'CR12345' });
+    expect(JSON.parse(String(createCall?.[1]?.body))).toMatchObject({ memberNumber: 'CR123456' });
   });
 });

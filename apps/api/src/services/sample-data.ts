@@ -11,7 +11,6 @@ import {
   firstDayOfMonth,
   generateShareCode,
   MASTER_VERSION,
-  MEMBER_NUMBER_BODY_LENGTH,
   MEMBER_NUMBER_PREFIX,
   COPM_SCORE_DEFAULT,
   ENGAGEMENT_AXES,
@@ -40,7 +39,8 @@ import { generateReport } from './report';
 
 const REQUIRED_BACKGROUND_COACH_COUNT = 15;
 const SAMPLE_NAME_PREFIX = 'テスト・';
-const SAMPLE_MEMBER_NUMBER_LIMIT = 10 ** MEMBER_NUMBER_BODY_LENGTH;
+// 会員番号の桁数は決まっていない（AGENTS.md §2.2）ので、画面の例と同じ5桁と6桁を混ぜる。
+const SAMPLE_MEMBER_NUMBER_DIGITS = [5, 6] as const;
 const SAMPLE_NAMES = ['あおい', 'いつき', 'うた', 'えま', 'かえで', 'けい', 'こはる', 'さく', 'しおり', 'すばる', 'そら', 'たくみ', 'ちひろ', 'つむぎ', 'とうま', 'なぎ', 'はる', 'ひなた', 'ふうか', 'まこと'];
 const SAMPLE_GOALS = [
   '姿勢を保てる時間を伸ばしたい',
@@ -79,9 +79,10 @@ function randomInt(random: Random, minimum: number, maximumExclusive: number): n
   return minimum + Math.floor(random() * (maximumExclusive - minimum));
 }
 
-/** 予約システムの番号に似せた会員番号（CR＋5桁）。 */
+/** 予約システムの番号に似せた会員番号（CR＋5桁か6桁）。 */
 function sampleMemberNumber(random: Random): string {
-  return `${MEMBER_NUMBER_PREFIX}${String(randomInt(random, 0, SAMPLE_MEMBER_NUMBER_LIMIT)).padStart(MEMBER_NUMBER_BODY_LENGTH, '0')}`;
+  const digits = pick(random, SAMPLE_MEMBER_NUMBER_DIGITS);
+  return `${MEMBER_NUMBER_PREFIX}${String(randomInt(random, 0, 10 ** digits)).padStart(digits, '0')}`;
 }
 
 function pick<T>(random: Random, values: readonly T[]): T {

@@ -4,6 +4,7 @@ import { memberNumberSchema } from '../schema/assessment';
 import {
   digitsOfMemberNumberInput,
   isValidMemberNumberBody,
+  MEMBER_NUMBER_BODY_MAX_LENGTH,
   MEMBER_NUMBER_BODY_PLACEHOLDER,
   MEMBER_NUMBER_PLACEHOLDER,
   matchesMemberNumber,
@@ -19,12 +20,16 @@ describe('会員番号の入力', () => {
     expect(normalizeMemberNumberBody('ｃｒ00123')).toBe('00123');
   });
 
-  it('続きの部分は半角数字5桁だけ（先頭の0も含めて5桁）', () => {
+  it('続きの部分は半角数字だけで、桁数は問わない（1桁から上限の20桁まで）', () => {
     expect(isValidMemberNumberBody('12345')).toBe(true);
+    expect(isValidMemberNumberBody('123456')).toBe(true);
     expect(isValidMemberNumberBody('00000')).toBe(true);
+    expect(isValidMemberNumberBody('1')).toBe(true);
+    expect(isValidMemberNumberBody('1234')).toBe(true);
+    expect(isValidMemberNumberBody('1234567')).toBe(true);
+    expect(isValidMemberNumberBody('1'.repeat(MEMBER_NUMBER_BODY_MAX_LENGTH))).toBe(true);
+    expect(isValidMemberNumberBody('1'.repeat(MEMBER_NUMBER_BODY_MAX_LENGTH + 1))).toBe(false);
     expect(isValidMemberNumberBody('')).toBe(false);
-    expect(isValidMemberNumberBody('1234')).toBe(false);
-    expect(isValidMemberNumberBody('123456')).toBe(false);
     expect(isValidMemberNumberBody('1234A')).toBe(false);
     expect(isValidMemberNumberBody('123-4')).toBe(false);
     expect(isValidMemberNumberBody('１２３４５')).toBe(false);
@@ -49,14 +54,16 @@ describe('会員番号の入力', () => {
     expect(memberNumberSchema.parse(MEMBER_NUMBER_PLACEHOLDER)).toBe('CR00000');
   });
 
-  it('API は「CR」＋半角数字5桁だけを受け付け、全角・小文字はそろえる', () => {
+  it('API は「CR」＋半角数字（1〜20桁）だけを受け付け、全角・小文字はそろえる', () => {
     expect(memberNumberSchema.parse('cr12345')).toBe('CR12345');
-    expect(memberNumberSchema.parse('ＣＲ１２３４５')).toBe('CR12345');
+    expect(memberNumberSchema.parse('ＣＲ１２３４５６')).toBe('CR123456');
+    expect(memberNumberSchema.parse('CR1234')).toBe('CR1234');
+    expect(memberNumberSchema.parse('CR123456789')).toBe('CR123456789');
+    expect(memberNumberSchema.parse(`CR${'9'.repeat(MEMBER_NUMBER_BODY_MAX_LENGTH)}`)).toBe(`CR${'9'.repeat(MEMBER_NUMBER_BODY_MAX_LENGTH)}`);
+    expect(memberNumberSchema.safeParse(`CR${'9'.repeat(MEMBER_NUMBER_BODY_MAX_LENGTH + 1)}`).success).toBe(false);
     expect(memberNumberSchema.safeParse('12345').success).toBe(false);
     expect(memberNumberSchema.safeParse('CR').success).toBe(false);
-    expect(memberNumberSchema.safeParse('CR1234').success).toBe(false);
-    expect(memberNumberSchema.safeParse('CR123456').success).toBe(false);
-    expect(memberNumberSchema.safeParse('CR12345678').success).toBe(false);
+    expect(memberNumberSchema.safeParse('AB12345').success).toBe(false);
     expect(memberNumberSchema.safeParse('CR1234A').success).toBe(false);
     expect(memberNumberSchema.safeParse('CR12-45').success).toBe(false);
   });

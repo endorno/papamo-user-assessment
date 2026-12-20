@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   digitsOfMemberNumberInput,
-  MEMBER_NUMBER_BODY_LENGTH,
+  MEMBER_NUMBER_BODY_MAX_LENGTH,
   MEMBER_NUMBER_BODY_PLACEHOLDER,
   MEMBER_NUMBER_PLACEHOLDER,
   MEMBER_NUMBER_PREFIX,
@@ -9,6 +9,9 @@ import {
 } from '@papamo/shared';
 
 import styles from './ui.module.css';
+
+/** 欄の下と空欄に見せる番号の例（接頭辞の続き）。桁数が決まっていないことが伝わるよう、長さの違う2つを見せる。 */
+const MEMBER_NUMBER_BODY_EXAMPLES = '12345、123456';
 
 /**
  * 会員番号。同じお名前のお子さまを見分けられるよう、名前の横に常に出す（兄弟は同じ番号のことがある）。
@@ -29,8 +32,8 @@ export function ChildMemberNumber({ memberNumber, className }: { memberNumber: s
 }
 
 /**
- * 会員番号の入力欄。接頭辞（CR）は欄の外に固定で見せ、続きの半角数字5桁だけを入力させる。
- * 数字以外の文字は入らず（全角数字は半角にそろえ、「CR」ごと貼り付けても二重にしない）、6桁目は入れない。
+ * 会員番号の入力欄。接頭辞（CR）は欄の外に固定で見せ、続きの半角数字だけを入力させる（桁数は決めない）。
+ * 数字以外の文字は入らず（全角数字は半角にそろえ、「CR」ごと貼り付けても二重にしない）、入力ミスを止める上限の桁数を超える分も入れない。
  * 入力を黙って切り捨てると打ち間違いに気づけないため、入れなかったときはその理由を欄の下に出す。
  * 日本語入力の変換中は値を書き換えず、確定したときにそろえる。
  */
@@ -52,8 +55,8 @@ export function MemberNumberInput({
 
   function accept(raw: string) {
     const digits = digitsOfMemberNumberInput(raw);
-    if (digits.length > MEMBER_NUMBER_BODY_LENGTH) {
-      setNotice(`会員番号は${MEMBER_NUMBER_BODY_LENGTH}桁です。${MEMBER_NUMBER_BODY_LENGTH}桁より長い入力は受け付けていません。`);
+    if (digits.length > MEMBER_NUMBER_BODY_MAX_LENGTH) {
+      setNotice(`会員番号は${MEMBER_NUMBER_BODY_MAX_LENGTH}桁までです。${MEMBER_NUMBER_BODY_MAX_LENGTH}桁より長い入力は受け付けていません。`);
       return;
     }
     setNotice(digits === normalizeMemberNumberBody(raw) || raw === '' ? null : '数字以外は入力できません。半角数字だけを入力してください。');
@@ -79,9 +82,9 @@ export function MemberNumberInput({
           }}
           // 初期値の「00000」はそのまま上書きできるよう、入ったときに全選択する。
           onFocus={(event) => event.target.select()}
-          // 桁数の確認は保存前に自分の文言で行う（ブラウザ標準の形式エラーは何を直すかが伝わりにくい）。
+          // 数字だけ・上限の桁数の確認は入力中と保存前に自分の文言で行い、pattern は使わない（ブラウザ標準の形式エラーは何を直すかが伝わりにくい）。
           inputMode="numeric"
-          placeholder={'0'.repeat(MEMBER_NUMBER_BODY_LENGTH)}
+          placeholder={`例：${MEMBER_NUMBER_BODY_EXAMPLES}`}
           autoComplete="off"
           spellCheck={false}
           aria-describedby={notice ? `${hintId} ${noticeId}` : hintId}
@@ -90,7 +93,7 @@ export function MemberNumberInput({
         />
       </div>
       <small id={hintId} className={styles.memberNumberHint}>
-        該当する会員様の{MEMBER_NUMBER_PREFIX}会員番号を、半角数字{MEMBER_NUMBER_BODY_LENGTH}桁で入力してください。
+        該当する会員様の{MEMBER_NUMBER_PREFIX}会員番号を、半角数字で入力してください（例：{MEMBER_NUMBER_BODY_EXAMPLES}）。
         わからないときは「{MEMBER_NUMBER_BODY_PLACEHOLDER}」のままにして、あとから直せます。兄弟で同じ番号でもかまいません。
       </small>
       {notice ? <small id={noticeId} className={styles.memberNumberNotice} role="status">{notice}</small> : null}

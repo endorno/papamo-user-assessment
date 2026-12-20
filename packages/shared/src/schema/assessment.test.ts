@@ -39,13 +39,14 @@ describe('アセスメント入力スキーマ', () => {
     })).toMatchObject({ gender: 'unspecified' });
   });
 
-  it('子ども登録では会員番号が必須で、「CR」＋半角数字5桁だけを受け付け、全角・小文字はそろえる', () => {
+  it('子ども登録では会員番号が必須で、「CR」＋半角数字だけを受け付け（桁数は問わない）、全角・小文字はそろえる', () => {
     const input = { name: 'ひなた', honorific: 'san', gradeCode: 'e1', joinedMonth: '2026-09' };
     expect(childCreateRequestSchema.safeParse(input).success).toBe(false);
     expect(childCreateRequestSchema.parse({ ...input, memberNumber: 'ｃｒ００１２３' })).toMatchObject({ memberNumber: 'CR00123' });
+    expect(childCreateRequestSchema.parse({ ...input, memberNumber: 'CR0012' })).toMatchObject({ memberNumber: 'CR0012' });
+    expect(childCreateRequestSchema.parse({ ...input, memberNumber: 'CR12345678' })).toMatchObject({ memberNumber: 'CR12345678' });
     expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR12-34' }).success).toBe(false);
-    expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR0012' }).success).toBe(false);
-    expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR12345678' }).success).toBe(false);
+    expect(childCreateRequestSchema.safeParse({ ...input, memberNumber: 'CR1234A' }).success).toBe(false);
     expect(childPatchRequestSchema.parse({})).toEqual({});
     expect(childPatchRequestSchema.safeParse({ memberNumber: '12345678' }).success).toBe(false);
   });

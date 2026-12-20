@@ -448,7 +448,7 @@ export function HomePage() {
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="例：そうた、12345678"
+              placeholder="例：そうた、12345"
               autoComplete="off"
             />
             <span aria-live="polite">{keyword ? `${visibleChildren.length}名を表示中` : `${children.length}名`}</span>

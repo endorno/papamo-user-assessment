@@ -19,7 +19,7 @@ describe('D1初期マイグレーション', () => {
       '0007_admin_audit_logs.sql',
       '0008_member_number.sql',
       '0009_member_number_rules.sql',
-      '0010_member_number_five_digits.sql',
+      '0010_member_number_placeholder.sql',
       '0011_admin_audit_create_child.sql',
     ]);
 

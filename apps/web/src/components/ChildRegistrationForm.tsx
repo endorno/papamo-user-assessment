@@ -36,7 +36,7 @@ interface ChildRegistrationFormProps {
 /** お子さまの登録欄。コーチの登録（`NewChildPage`）と管理者の登録（`AdminNewChildPage`）で共通。 */
 export function ChildRegistrationForm({ titleId, onSubmit, cancelTo, extraFields, extraReady = true }: ChildRegistrationFormProps) {
   const [name, setName] = useState('');
-  // 他の台帳と突き合わせるため必須。接頭辞（CR）の続きの半角数字5桁だけを持つ。わからないときは仮の 00000 のまま登録できる。
+  // 他の台帳と突き合わせるため必須。接頭辞（CR）の続きの半角数字だけを持つ（桁数は決めない）。わからないときは仮の 00000 のまま登録できる。
   const [memberNumberBody, setMemberNumberBody] = useState(MEMBER_NUMBER_BODY_PLACEHOLDER);
   const [memberNumberInvalid, setMemberNumberInvalid] = useState(false);
   const [honorific, setHonorific] = useState<Honorific>('chan');
