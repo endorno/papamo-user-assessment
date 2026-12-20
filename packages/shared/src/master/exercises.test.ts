@@ -57,6 +57,26 @@ describe('種目マスタ', () => {
     expect(position(30)).toEqual(['VORc・言語負荷', null]);
   });
 
+  // ラダーの段を足し引きしたときに、帯の区切りだけが取り残されないようにする。
+  // 区切りと各帯の最初の段は「グーパータッチ_修正指示書」（2026-12-20。PdM 確認済み）のとおり。
+  it('グーパータッチの帯は、修正指示書の区切りで、各帯の最初の段がその帯の課題になっている', () => {
+    const hand = EXERCISES.find((exercise) => exercise.key === 'hand');
+    const firstLevelOf = (index: number) => (index === 0 ? 1 : (hand?.bands[index - 1]?.to ?? 0) + 1);
+    expect(hand?.bands.map((band, index) => [band.name, firstLevelOf(index), band.to, ladderLabel('hand', firstLevelOf(index))])).toEqual([
+      ['目と手の連携', 1, 5, 'パータッチ片手／手の移動なし'],
+      ['手形の切り替え', 6, 9, 'グーパー／手の移動なし ※ここからスライド使用'],
+      ['じゃんけんルール', 10, 11, 'じゃんけんに勝つ／課題の両手同じ ※以降はグーチョキパー'],
+      ['左右別ルール', 12, 13, '右手あいこ・左手勝つ／課題の両手同じ'],
+      ['視空間対応・交差', 14, 16, '両手クロス×あいこ／混合課題'],
+      ['処理速度', 17, 19, 'あいこ／混合課題＋スピードUP（提示3秒）'],
+      ['「負ける」ルール', 20, 24, 'じゃんけんに負ける／課題の両手同じ'],
+      ['視覚性ワーキングメモリ', 25, 27, '2〜3課題を記憶→あいこ（順に提示し消去、1つ3秒を目安に想起）'],
+      ['干渉抑制・ルール切り替え', 28, 30, '指示に従ってじゃんけん／文字干渉＋混合ルール'],
+    ]);
+    // 並びがレポートの①②になる。9段目は修正指示書で言語機能を先にした（2026-12-20。付録Bも同じ）。
+    expect(hand?.bands.at(-1)?.blocks).toEqual(['言語機能', '眼球運動']);
+  });
+
   it('レーダーの目盛り上限は全種目の上限と一致する', () => {
     expect(RADAR_MAX_LEVEL).toBe(MAX_EXERCISE_LEVEL);
     expect(MAX_EXERCISE_LEVEL).toBe(Math.max(...EXERCISES.map((exercise) => exercise.maxLevel)));
