@@ -18,6 +18,7 @@ import type { Env } from '../env';
 import { addMemberByAdmin, AdminServiceError, createChildByAdmin } from './admin';
 import { isAdminCoach } from './admin-access';
 import { assertCanTakeChild, ChildLimitError } from './children';
+import { isCoachEmailConflict } from './coaches';
 
 /*
  * サービス開始時の一括登録（docs/bulk-import.md）。開発者が手元のスクリプト（apps/api/scripts/bulk-import.mjs）から
@@ -55,25 +56,35 @@ class RowError extends Error {
 
 const DUPLICATE_COACH_MESSAGE = '同じコーチの行が、この取り込みの中にほかにもあります。1行にまとめてください。';
 
+/** 同じメールアドレスのコーチは2人にしない（AGENTS.md §2.1）。作り直したアカウントを、黙って別のコーチにしないため。 */
+function emailTakenMessage(existingCoachId: string): string {
+  return `このメールアドレスは、別のユーザーID（${existingCoachId}）のコーチとしてすでに登録されています。`
+    + 'メニュー構築サイトでアカウントを作り直したときに起きます。docs/coach-offboarding.md の「アカウントを作り直したとき」の手順で直してから、流し直してください。';
+}
+
 const WRITING_STATUSES = new Set<CoachBulkImportResult['status']>(['new', 'named', 'renamed']);
 
 /**
  * コーチを登録する（表示名つき。オンボーディングを出さないため）。ID はメニュー構築サイトのユーザーID なので、
  * そのコーチが初めてログインすると、この行がそのまま使われる。
+ * 同じメールアドレスのコーチが別の ID ですでにいれば、作らずに誤りにする（2つ目の行を作らない）。
  * 表示名の指定があれば、登録済みのコーチ（本人が入れた表示名を含む）も指定の表示名にそろえる（管理側で一律にそろえるため。2026-12-17）。
  * 指定が無ければ変えない。ただし表示名が無いままでは担当にできないので、新しいコーチ・表示名の無いコーチでは誤りにする。
  */
 export async function importCoaches(env: Env, rows: CoachBulkImportCells[], dryRun: boolean): Promise<CoachBulkImportResult[]> {
   const parsed = rows.map(parseCoachBulkImportCells);
-  const ids = [...new Set(parsed.flatMap((result) => (result.ok ? [result.value.id] : [])))];
+  const entries = parsed.flatMap((result) => (result.ok ? [result.value] : []));
+  const ids = [...new Set(entries.map((entry) => entry.id))];
   const db = dbFor(env);
   const existing = ids.length === 0
     ? []
     : await db.select({ id: coaches.id, displayName: coaches.displayName }).from(coaches).where(inArray(coaches.id, ids)).all();
   const displayNames = new Map(existing.map((row) => [row.id, row.displayName]));
+  const byEmail = await coachesByEmails(env, entries.map((entry) => entry.email));
 
   const now = new Date().toISOString();
-  const seen = new Set<string>();
+  const seenIds = new Set<string>();
+  const seenEmails = new Set<string>();
   const results: CoachBulkImportResult[] = [];
   for (const result of parsed) {
     if (!result.ok) {
@@ -81,14 +92,28 @@ export async function importCoaches(env: Env, rows: CoachBulkImportCells[], dryR
       continue;
     }
     const coach = result.value;
-    if (seen.has(coach.id)) {
+    if (seenIds.has(coach.id) || seenEmails.has(coach.email)) {
       results.push({ status: 'error', error: DUPLICATE_COACH_MESSAGE });
       continue;
     }
-    seen.add(coach.id);
+    seenIds.add(coach.id);
+    seenEmails.add(coach.email);
+    const holder = byEmail.get(coach.email);
+    if (holder && holder.id !== coach.id) {
+      results.push({ status: 'error', error: emailTakenMessage(holder.id) });
+      continue;
+    }
     const imported = coachImportStatus(displayNames, coach);
     if (!dryRun && coach.displayName !== null && WRITING_STATUSES.has(imported.status)) {
-      await saveImportedCoach(env, { id: coach.id, email: coach.email, displayName: coach.displayName }, now);
+      try {
+        await saveImportedCoach(env, { id: coach.id, email: coach.email, displayName: coach.displayName }, now);
+      } catch (caught) {
+        // 確かめてから書くまでの間に、同じメールアドレスの別の ID でログインされたとき。
+        if (!isCoachEmailConflict(caught)) throw caught;
+        const taken = (await coachesByEmails(env, [coach.email])).get(coach.email);
+        results.push({ status: 'error', error: emailTakenMessage(taken?.id ?? '不明') });
+        continue;
+      }
     }
     results.push(imported);
   }
@@ -124,23 +149,18 @@ function saveImportedCoach(env: Env, coach: { id: string; email: string; display
     .run();
 }
 
-/** メールアドレス（小文字）ごとのコーチ。同じメールのコーチが2人いることもある（メニュー構築サイトでアカウントを作り直したとき）。 */
-async function coachesByEmails(env: Env, emails: string[]): Promise<Map<string, CoachRow[]>> {
+/** メールアドレス（小文字）ごとのコーチ。メールアドレスは一意（coaches_email_unique）なので、1つのメールアドレスに多くて1人。 */
+async function coachesByEmails(env: Env, emails: string[]): Promise<Map<string, CoachRow>> {
   const db = dbFor(env);
   const rows = await Promise.all(chunksOf([...new Set(emails)]).map((chunk) =>
     db.select().from(coaches).where(inArray(sql`lower(${coaches.email})`, chunk)).all()));
-  const byEmail = new Map<string, CoachRow[]>();
-  for (const row of rows.flat()) {
-    const email = row.email.toLowerCase();
-    byEmail.set(email, [...(byEmail.get(email) ?? []), row]);
-  }
-  return byEmail;
+  return new Map(rows.flat().map((row) => [row.email.toLowerCase(), row]));
 }
 
 async function adminActorOrThrow(env: Env, actorEmail: string): Promise<CoachRow> {
   const email = normalizeEmail(actorEmail);
-  const actor = (await coachesByEmails(env, [email])).get(email)?.find((coach) => isAdminCoach(env, coach));
-  if (!actor) {
+  const actor = (await coachesByEmails(env, [email])).get(email);
+  if (!actor || !isAdminCoach(env, actor)) {
     throw new BulkImportError(`取り込みを行う管理者（${email}）が見つかりません。ADMIN_USER_EMAILS か ADMIN_USER_IDS に入っていて、一度このツールにログインしたコーチのメールアドレスを指定してください。`);
   }
   return actor;
@@ -183,14 +203,12 @@ async function existingChildrenOf(env: Env, entries: ChildBulkImportEntry[]): Pr
 }
 
 /** 担当にできるのは表示名を登録したコーチだけ（管理画面の担当の追加と同じ。AGENTS.md §2.2）。 */
-function assignableCoachesOf(coachMap: Map<string, CoachRow[]>, emails: string[], role: string) {
+function assignableCoachesOf(coachMap: Map<string, CoachRow>, emails: string[], role: string) {
   const errors: string[] = [];
   const found: CoachRow[] = [];
   for (const email of emails) {
-    const candidates = coachMap.get(email) ?? [];
-    const coach = candidates[0];
+    const coach = coachMap.get(email);
     if (!coach) errors.push(`${role}のメールアドレス（${email}）のコーチがいません。先にコーチを取り込むか、メールアドレスを確かめてください。`);
-    else if (candidates.length > 1) errors.push(`${role}のメールアドレス（${email}）のコーチが2人以上います。管理画面のコーチの一覧で確かめてください。`);
     else if (!coach.displayName) errors.push(`${role}（${email}）の表示名が登録されていません。コーチの取り込みで表示名を入れてください。`);
     else found.push(coach);
   }
@@ -237,7 +255,7 @@ async function importChild(
   { actor, entry, coachMap, matches, dryRun }: {
     actor: CoachRow;
     entry: ChildBulkImportEntry;
-    coachMap: Map<string, CoachRow[]>;
+    coachMap: Map<string, CoachRow>;
     matches: ExistingChild[];
     dryRun: boolean;
   },

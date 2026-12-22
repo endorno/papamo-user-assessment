@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import {
   EXERCISES,
-  GRADES,
+  GRADE_CHOICES,
   childDetailSchema,
   daysBetween,
   isValidMemberNumberBody,
@@ -17,7 +17,7 @@ import {
   todayInJst,
   type ChildDetail,
   type Gender,
-  type GradeCode,
+  type GradeChoice,
   type Honorific,
 } from '@papamo/shared';
 import { apiRequest, ApiClientError } from '../api/client';
@@ -45,12 +45,13 @@ interface ChildFormState {
   memberNumberBody: string;
   honorific: Honorific;
   gender: Gender;
-  gradeCode: GradeCode;
+  /** いまの学年（高校卒業以上を含む）。 */
+  gradeCode: GradeChoice;
   joinedMonth: string;
 }
 
 function formFromChild(child: ChildDetail): ChildFormState {
-  const currentGrade = GRADES.find(({ code }) => code === child.grade.code)?.code;
+  const currentGrade = GRADE_CHOICES.find(({ code }) => code === child.grade.code)?.code;
   return {
     name: child.name,
     memberNumberBody: memberNumberBody(child.memberNumber),
@@ -208,7 +209,9 @@ export function ChildPage() {
           honorific: childForm.honorific,
           gender: childForm.gender,
           joinedMonth: childForm.joinedMonth,
-          ...(childForm.gradeCode === child.gradeCode ? {} : { gradeCode: childForm.gradeCode }),
+          // 学年は欄を変えたときだけ送る。登録時の学年（child.gradeCode）と比べると、進級した後に
+          // 登録時と同じ学年へ戻す修正（4月に年中になった子を年少に戻すなど）が送られないため、表示中の学年と比べる。
+          ...(childForm.gradeCode === formFromChild(child).gradeCode ? {} : { gradeCode: childForm.gradeCode }),
         }),
       });
       await reload();
@@ -542,8 +545,8 @@ export function ChildPage() {
                       </div>
                       <div className={styles.formField}>
                         <label htmlFor="profile-child-grade">現在の学年</label>
-                        <select id="profile-child-grade" value={childForm.gradeCode} onChange={(event) => setChildForm((current) => current ? { ...current, gradeCode: event.target.value as GradeCode } : current)}>
-                          {GRADES.map((grade) => <option key={grade.code} value={grade.code}>{grade.name}（{grade.ageHint}）</option>)}
+                        <select id="profile-child-grade" value={childForm.gradeCode} onChange={(event) => setChildForm((current) => current ? { ...current, gradeCode: event.target.value as GradeChoice } : current)}>
+                          {GRADE_CHOICES.map((grade) => <option key={grade.code} value={grade.code}>{grade.name}（{grade.ageHint}）</option>)}
                         </select>
                         <small>修正した学年を現在年度の基準として、次の4月から自動で進級します。</small>
                       </div>

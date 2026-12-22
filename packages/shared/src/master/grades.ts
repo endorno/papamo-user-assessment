@@ -24,6 +24,18 @@ export const GRADES = [
 ] as const;
 
 export type GradeCode = (typeof GRADES)[number]['code'];
+
+/**
+ * 高校卒業以上。保存する学年（GRADES）には入れず、高校3年生から進級したときの表示と、登録・編集で選ぶ値にだけ使う。
+ * 選んだときは「前の年度の高校3年生」として保存する（高校3年生の子が4月を越えたときと同じ値。domain/grade.ts の storedGradeOf）。
+ * DB の学年の列は年少〜高校3年生だけを受ける制約で、SQLite では表を作り直さないと値を足せないため（2026-12-23）。
+ * 年齢との比較の目安（expectedRate）と学年ラダーには入れない（高校卒業以上の判定は PdM と確認中）。
+ */
+export const GRADUATED = { code: 'graduated', name: '高校卒業以上', ageHint: '18歳以上', ageGroup: 'sch' } as const;
+
+/** 登録・編集で選べる「いまの学年」。年少〜高校3年生と、高校卒業以上をこの順に並べる。 */
+export const GRADE_CHOICES = [...GRADES, GRADUATED] as const;
+export type GradeChoice = (typeof GRADE_CHOICES)[number]['code'];
 /** 就学（sch）／未就学（pre）。学年から決まる。 */
 export type AgeGroup = (typeof GRADES)[number]['ageGroup'];
 

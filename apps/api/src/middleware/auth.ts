@@ -4,7 +4,7 @@ import { createMiddleware } from 'hono/factory';
 import { internalError, jsonError } from '../http/errors';
 import type { AppVariables, Env } from '../env';
 import { isAdminCoach } from '../services/admin-access';
-import { upsertCoach } from '../services/coaches';
+import { CoachEmailConflictError, upsertCoach } from '../services/coaches';
 
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -83,6 +83,16 @@ export function createAuthMiddleware(tokenVerifier: TokenVerifier = verifyToken)
     try {
       coach = await upsertCoach(context.env, { id, email });
     } catch (caught) {
+      if (caught instanceof CoachEmailConflictError) {
+        // 開発者が古い行を新しい ID へ移すための記録（docs/coach-offboarding.md）。メールアドレスは残さない。
+        console.warn(JSON.stringify({ event: 'auth.coach_email_conflict', coachId: id, existingCoachId: caught.existingCoachId }));
+        return jsonError(
+          context,
+          'conflict',
+          `このメールアドレス（${email}）は、別のアカウントのコーチとしてすでに登録されているため、ログインできません。管理者に連絡してください。`,
+          409,
+        );
+      }
       return internalError(context, caught, 'auth.upsert_coach', 'コーチ情報を保存できませんでした。');
     }
 

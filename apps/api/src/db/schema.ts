@@ -20,7 +20,11 @@ export const coaches = sqliteTable('coaches', {
   driveSharedEmail: text('drive_shared_email'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
-});
+}, (table) => [
+  // 同じメールアドレスのコーチを2人にしない（大文字・小文字を問わない）。メニュー構築サイトでアカウントを作り直すと
+  // ID だけが変わり、黙って2つ目の行ができて担当が古い行に残るため、ログインと一括登録で止める（AGENTS.md §2.1）。
+  uniqueIndex('coaches_email_unique').on(sql`lower(${table.email})`),
+]);
 
 
 export const children = sqliteTable(

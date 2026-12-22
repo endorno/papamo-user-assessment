@@ -45,6 +45,8 @@ export const gradeCodeSchema = z.enum([
   'h2',
   'h3',
 ]);
+/** 登録・編集で選ぶ「いまの学年」。保存する学年に高校卒業以上を足したもの（保存のしかたは domain/grade.ts の storedGradeOf）。 */
+export const gradeChoiceSchema = z.enum([...gradeCodeSchema.options, 'graduated']);
 
 /**
  * 保存済みの到達値。0（Lv1 に取り組めなかった）〜 種目ごとの上限。
@@ -192,7 +194,8 @@ export const childCreateRequestSchema = z.object({
   name: z.string().trim().min(1).max(30),
   honorific: honorificSchema,
   gender: genderSchema.default('unspecified'),
-  gradeCode: gradeCodeSchema,
+  /** いまの学年（高校卒業以上を含む）。保存する学年と年度は API が storedGradeOf で決める。 */
+  gradeCode: gradeChoiceSchema,
   joinedMonth: monthSchema,
   memberNumber: memberNumberSchema,
 });
@@ -202,7 +205,7 @@ export const childPatchRequestSchema = z.object({
   memberNumber: memberNumberSchema.optional(),
   honorific: honorificSchema.optional(),
   gender: genderSchema.optional(),
-  gradeCode: gradeCodeSchema.optional(),
+  gradeCode: gradeChoiceSchema.optional(),
   joinedMonth: monthSchema.optional(),
 });
 

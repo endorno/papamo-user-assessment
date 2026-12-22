@@ -70,14 +70,26 @@ describe('一括登録：お子さまの行', () => {
     expect(errorOf({ gender: 'その他' })).toContain('性別は');
   });
 
-  it('学年は表示名・「生」を省いた形・略し方・コードのどれでもよい', () => {
-    for (const grade of GRADES) expect(parsed({ grade: grade.name }).child.gradeCode).toBe(grade.code);
+  it('学年は表示名・目安の年齢つき・「生」を省いた形・略し方・コードのどれでもよい', () => {
+    for (const grade of GRADES) {
+      expect(parsed({ grade: grade.name }).child.gradeCode).toBe(grade.code);
+      expect(parsed({ grade: `${grade.name}（${grade.ageHint}）` }).child.gradeCode).toBe(grade.code);
+    }
+    expect(parsed({ grade: '年中 (4〜5歳)' }).child.gradeCode).toBe('k2');
+    // 年齢が目安と違うと、どちらの学年か決められないので止める。
+    expect(errorOf({ grade: '年中（5〜6歳）' })).toContain('学年は');
     expect(parsed({ grade: '小学１年' }).child.gradeCode).toBe('e1');
     expect(parsed({ grade: '小1' }).child.gradeCode).toBe('e1');
     expect(parsed({ grade: '中３' }).child.gradeCode).toBe('j3');
     expect(parsed({ grade: '高2' }).child.gradeCode).toBe('h2');
     expect(parsed({ grade: 'K2' }).child.gradeCode).toBe('k2');
     expect(errorOf({ grade: '未就園' })).toContain('学年は');
+    // 高校卒業以上も選べる。シートの、ツールの学年の外の値は、年少・高校卒業以上として受ける。
+    expect(parsed({ grade: '高校卒業以上' }).child.gradeCode).toBe('graduated');
+    expect(parsed({ grade: '高校卒業以上（18歳以上）' }).child.gradeCode).toBe('graduated');
+    expect(parsed({ grade: '2歳以下' }).child.gradeCode).toBe('k1');
+    expect(parsed({ grade: '19歳以上' }).child.gradeCode).toBe('graduated');
+    expect(errorOf({ grade: '3歳以下' })).toContain('学年は');
     expect(errorOf({ grade: '小7' })).toContain('学年は');
   });
 

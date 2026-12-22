@@ -73,7 +73,59 @@ describe('子どもページ', () => {
     await waitFor(() => {
       const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
       expect(patchCall).toBeDefined();
-      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ name: 'ゆいな', memberNumber: 'CR87654', gradeCode: 'e2', joinedMonth: '2025-04' });
+      const body = JSON.parse(String(patchCall?.[1]?.body));
+      expect(body).toMatchObject({ name: 'ゆいな', memberNumber: 'CR87654', joinedMonth: '2025-04' });
+      // 学年の欄を変えていないので送らない（進級の基準の年度を変えない）。
+      expect(body).not.toHaveProperty('gradeCode');
+    });
+  });
+
+  it('進級した後に、登録時と同じ学年へ戻す修正も送る', async () => {
+    // 2025年度に小学1年生で登録し、いまは小学2年生と表示されている。
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child })));
+    renderChildPage('settings');
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    fireEvent.click(within(profile).getByRole('button', { name: '編集' }));
+    fireEvent.change(within(profile).getByLabelText('現在の学年'), { target: { value: 'e1' } });
+    fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ gradeCode: 'e1' });
+    });
+  });
+
+  it('高校卒業以上のお子さまは、編集画面でも高校卒業以上を選んだ状態で開き、学年を変えなければ送らない', async () => {
+    const graduatedChild = { ...child, gradeCode: 'h3' as const, gradeBaseYear: 2025, grade: { code: 'graduated', name: '高校卒業以上', ageHint: '18歳以上', ageGroup: 'sch' as const, graduated: true } };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child: graduatedChild })));
+    renderChildPage('settings');
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    fireEvent.click(within(profile).getByRole('button', { name: '編集' }));
+    expect(within(profile).getByLabelText('現在の学年')).toHaveValue('graduated');
+    fireEvent.change(within(profile).getByLabelText('お名前（下の名前）'), { target: { value: 'ゆいな' } });
+    fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(JSON.parse(String(patchCall?.[1]?.body))).not.toHaveProperty('gradeCode');
+    });
+  });
+
+  it('学年の選択肢に高校卒業以上があり、選ぶと送る', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ child })));
+    renderChildPage('settings');
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    fireEvent.click(within(profile).getByRole('button', { name: '編集' }));
+    expect(within(profile).getByRole('option', { name: '高校卒業以上（18歳以上）' })).toBeInTheDocument();
+    fireEvent.change(within(profile).getByLabelText('現在の学年'), { target: { value: 'graduated' } });
+    fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
+
+    await waitFor(() => {
+      const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(JSON.parse(String(patchCall?.[1]?.body))).toMatchObject({ gradeCode: 'graduated' });
     });
   });
 

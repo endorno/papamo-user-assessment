@@ -10,6 +10,8 @@ import {
   meResponseSchema,
   REPORT_PDF_HTML_MAX_LENGTH,
   reportResponseSchema,
+  schoolYear,
+  todayInJst,
 } from '@papamo/shared';
 import { applyD1Migrations } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -44,6 +46,30 @@ describe('API ルート結合', () => {
     const childrenResponse = await request(client, '/children');
     expect(childrenResponse.status).toBe(200);
     expect(childrenResponseSchema.parse(await childrenResponse.json()).children).toEqual([]);
+  });
+
+  it('同じメールアドレスのコーチが別の ID ですでにいれば、ログインを止めて2つ目の行を作らない', async () => {
+    const coachesWithEmail = async (email: string) => (await testEnv.DB
+      .prepare('SELECT id, email FROM coaches WHERE lower(email) = ?')
+      .bind(email.toLowerCase())
+      .all<{ id: string; email: string }>()).results;
+
+    // メニュー構築サイトでアカウントを作り直した（メールアドレスは同じで ID だけが違う）。大文字・小文字も問わない。
+    const original = await createTestClient();
+    await onboard(original);
+    const recreated = await createTestClient({ email: original.email.toUpperCase() });
+    const blocked = await request(recreated, '/me');
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: { code: 'conflict', message: expect.stringContaining('別のアカウント') } });
+    expect(await coachesWithEmail(original.email)).toEqual([{ id: original.coachId, email: original.email }]);
+    expect((await request(original, '/children')).status).toBe(200);
+
+    // ログイン中のコーチのメールアドレスが、ほかのコーチと同じものに変わったときも止め、元のメールアドレスのまま残す。
+    const other = await createTestClient();
+    expect((await request(other, '/me')).status).toBe(200);
+    const renamed = await createTestClient({ coachId: original.coachId, email: other.email });
+    expect((await request(renamed, '/me')).status).toBe(409);
+    expect(await coachesWithEmail(original.email)).toEqual([{ id: original.coachId, email: original.email }]);
   });
 
   it('表示名は名前の後ろに入力された「コーチ」を落として保存する', async () => {
@@ -338,6 +364,24 @@ describe('API ルート結合', () => {
       expect(patched.status).toBe(200);
       expect(childDetailResponseSchema.parse(await patched.json()).child.memberNumber).toBe(memberNumber);
     }
+  });
+
+  it('学年は高校卒業以上も選べ、前の年度の高校3年生として保存する。あとから学年を直せる', async () => {
+    const client = await createTestClient();
+    await onboard(client);
+    const input = { name: 'りく', honorific: 'kun', joinedMonth: '2026-09', memberNumber: 'CR12345' };
+    expect((await request(client, '/children', { method: 'POST', body: JSON.stringify({ ...input, gradeCode: 'adult' }) })).status).toBe(400);
+
+    const created = await request(client, '/children', { method: 'POST', body: JSON.stringify({ ...input, gradeCode: 'graduated' }) });
+    expect(created.status).toBe(201);
+    const child = childResponseSchema.parse(await created.json()).child;
+    const year = schoolYear(todayInJst());
+    expect(child).toMatchObject({ gradeCode: 'h3', gradeBaseYear: year - 1, grade: { code: 'graduated', name: '高校卒業以上', graduated: true } });
+
+    const toHighSchool = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ gradeCode: 'h3' }) });
+    expect(childDetailResponseSchema.parse(await toHighSchool.json()).child).toMatchObject({ gradeCode: 'h3', gradeBaseYear: year, grade: { code: 'h3' } });
+    const backToGraduated = await request(client, `/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ gradeCode: 'graduated' }) });
+    expect(childDetailResponseSchema.parse(await backToGraduated.json()).child).toMatchObject({ gradeCode: 'h3', gradeBaseYear: year - 1, grade: { code: 'graduated' } });
   });
 
   it('存在しない年月とマスタ外のつまずきを400で拒否する', async () => {

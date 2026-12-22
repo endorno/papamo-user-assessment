@@ -6,7 +6,7 @@
 
 - 共有コードで取り込んだコーチがいなければ、そのお子さまは誰の一覧にも出なくなる
 - 取り込んだコーチがいても、アーカイブ・復元・削除はオーナーしかできない
-- 同じメールアドレスで lesson-admin にユーザーを作り直しても、Supabase では別のユーザーになるので戻らない
+- 同じメールアドレスで lesson-admin にユーザーを作り直しても、Supabase では別のユーザー（別の ID）になるので戻らない。このツールは同じメールアドレスのコーチを2人にしないので、作り直したアカウントではログインできず、開発者が直す必要がある（下の「アカウントを作り直したとき」）
 
 そのため、**lesson-admin で削除する前に、管理者が管理画面（`/admin`）で担当のお子さまのオーナーを引き継ぎます**。管理者は lesson-admin の管理者と同じ人です（AGENTS.md §2.1）。
 
@@ -56,3 +56,59 @@ lesson-admin の管理画面でユーザーを削除します。退職者はお�
 ## 先に削除してしまったとき
 
 削除したコーチの記録はこのツールに残っているので、管理画面から上の手順（1〜4）で同じように移せます。削除したコーチは、最後に使ってから60日たつと「コーチ」の表に「60日以上利用なし」の印が付き、「表示」を「60日以上利用なし」にすると絞り込めます。オーナーのお子さまが残っていれば、「コーチ」の画面の上にも知らせが出ます。
+
+## アカウントを作り直したとき
+
+このツールは、同じメールアドレスのコーチを2人にしません（AGENTS.md §2.1）。lesson-admin でユーザーを削除して同じメールアドレスで作り直すと、Supabase のユーザーID だけが変わります。そのアカウントでログインすると、「このメールアドレス（…）は、別のアカウントのコーチとしてすでに登録されているため、ログインできません。管理者に連絡してください。」と出て止まります。一括登録でも、その行は「直す必要がある」で止まります。
+
+黙って2つ目のコーチの行を作ると、担当のお子さまが古い行（もうログインできない ID）に残ったままになるためです。開発者が、古い行を新しい ID へ移して直します。
+
+### 1. 古い ID と新しい ID を調べる
+
+- ログインで止まったとき：Workers のログの `auth.coach_email_conflict`。`coachId` が新しい ID、`existingCoachId` が古い ID です（メールアドレスはログに残しません）。
+- 一括登録で止まったとき：誤りの文の「別のユーザーID（…）」が古い ID。新しい ID は、取り込みに使ったユーザー一覧（JSON）のその行のメールアドレスの ID です。
+
+### 2. 本当に作り直したのかを確かめる
+
+メニュー構築サイトのユーザー一覧（`/api/admin/users`）に、**古い ID がもう無いこと** を確かめます。
+
+- 無い：作り直したアカウントです。3へ進みます。
+- まだある：作り直しではなく、古い ID のコーチのメールアドレスが lesson-admin で変わり、空いた古いメールアドレスを別の人に使った、などです。古い ID のコーチがこのツールに一度ログインすれば、メールアドレスが新しいものに変わって重なりが解けます。この手順で移してはいけません（別の人の担当を渡してしまう）。
+
+### 3. 古い行を新しい ID へ移す
+
+D1 の Time Travel で、いまの時点を控えてから流します（本番は `--env` を付けない）。
+
+```bash
+pnpm --filter @papamo/api exec wrangler d1 time-travel info DB --env staging
+```
+
+下の SQL の `<古いID>`・`<新しいID>` を置き換えて `tmp/rekey-coach.sql` に保存し、流します。
+
+```bash
+pnpm --filter @papamo/api exec wrangler d1 execute DB --env staging --remote --file ../../tmp/rekey-coach.sql
+```
+
+```sql
+-- 1. 古い行を写して、新しい ID の行を作る。メールアドレスは、古い行と一意の制約でぶつからないよう、いったん印（rekey:）を付ける。
+INSERT INTO coaches (id, email, display_name, drive_folder_id, drive_shared_email, created_at, updated_at)
+SELECT '<新しいID>', 'rekey:' || email, display_name, drive_folder_id, drive_shared_email, created_at, updated_at
+FROM coaches WHERE id = '<古いID>' AND NOT EXISTS (SELECT 1 FROM coaches WHERE id = '<新しいID>');
+-- 2. 古い ID を指す列を、新しい ID に付け替える。
+UPDATE child_coaches SET coach_id = '<新しいID>' WHERE coach_id = '<古いID>';
+UPDATE children SET created_by = '<新しいID>' WHERE created_by = '<古いID>';
+UPDATE assessments SET coach_id = '<新しいID>' WHERE coach_id = '<古いID>';
+UPDATE admin_audit_logs SET actor_coach_id = '<新しいID>' WHERE actor_coach_id = '<古いID>';
+UPDATE admin_audit_logs SET target_coach_id = '<新しいID>' WHERE target_coach_id = '<古いID>';
+UPDATE admin_audit_logs SET previous_owner_id = '<新しいID>' WHERE previous_owner_id = '<古いID>';
+-- 3. 古い行を消し、新しい行のメールアドレスの印を外す。
+DELETE FROM coaches WHERE id = '<古いID>';
+UPDATE coaches SET email = substr(email, 7) WHERE id = '<新しいID>' AND email LIKE 'rekey:%';
+```
+
+- どの文も、同じものをもう一度流しても結果が変わりません。途中で止まったときは、同じファイルをもう一度流します。
+- 1文ずつ外部キーを満たす順に並べているので、途中の状態でもデータは壊れません（古い行は、参照をすべて移してから消す）。
+- 表示名・Drive のコーチフォルダ・閲覧権限（メールアドレスに付いている）はそのまま引き継がれます。
+- `coaches.id` を参照する列を足したら、2にも足します（いまは AGENTS.md §5 の6列）。
+
+流し終えたら、コーチにもう一度ログインしてもらいます。一括登録で止まっていた行は、流し直すと進みます。

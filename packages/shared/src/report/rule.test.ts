@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { MASTER_VERSION } from '../master';
+import { MASTER_VERSION, TROUBLE_CATEGORIES } from '../master';
 import { reportContentSchema } from '../schema';
 import type { CompletedAssessmentData } from '../schema';
 import type { ReportInput } from './types';
+import { troubleBlocksOf } from './logic';
 import { RuleBasedReportGenerator } from './rule';
 
 const data: CompletedAssessmentData = {
@@ -43,6 +44,32 @@ function inputFor(
 }
 
 describe('RuleBasedReportGenerator', () => {
+  it('高校卒業以上（高校3年生から進級した回）でもレポートを作れる。年齢と比べず、課題ブロックはお困りごとからだけになる', async () => {
+    // 到達はどれも低く、お困りごとは全カテゴリから1つずつ。高校3年生なら目安より下になり、学年が上がる先も無い。
+    const low: CompletedAssessmentData = {
+      ...data,
+      lv: { post: 1, eyeh: 1, hand: 1 },
+      troubles: TROUBLE_CATEGORIES.map((category) => category.items[0]!.text),
+    };
+    const generator = new RuleBasedReportGenerator();
+    const highSchool = await generator.generate(inputFor(low, { gradeCode: 'h3' }));
+    const graduated = await generator.generate(inputFor(low, { gradeCode: 'graduated' }));
+
+    expect(reportContentSchema.parse(graduated)).toEqual(graduated);
+    // 高校3年生は、目安より下の3種目が測定の裏づけになる。学年ラダーの先が無いので、学年が上がる段階は出ない。
+    expect(highSchool.risks?.evidence.map(({ key }) => key)).toEqual(['post', 'eyeh', 'hand']);
+    expect(highSchool.risks?.stages).toEqual([]);
+    // 高校卒業以上は目安が無いので比べず、裏づけも段階も無いので「起こりうること」を出さない。
+    expect(graduated.risks).toBeNull();
+    expect(graduated.pyramid.issueBlocks).toEqual(troubleBlocksOf(low.troubles));
+    // メニューの対象区分は高校3年生と同じ。課題ブロックのどれにもメニューが3件出る。
+    expect(graduated.coach.areaMenus.length).toBeGreaterThan(0);
+    for (const area of graduated.coach.areaMenus) {
+      expect(area.menus).toEqual(highSchool.coach.areaMenus.find(({ block }) => block === area.block)?.menus);
+      expect(area.menus).toHaveLength(3);
+    }
+  });
+
   it('終了する目標の今回の採点と差分は残し、ピラミッド・方針・メニューには選択した目標だけを使う', async () => {
     const ended = { id: 'ended', text: '姿勢よく座れるようになる', memo: '今回で終了', performance: 7, satisfaction: 3, importance: 10, continueNext: false };
     const next = { id: 'next', text: '字をきれいに書けるようになる', memo: '', performance: 3, satisfaction: 4, importance: 8, continueNext: true };

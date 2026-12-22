@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { GRADES } from '../master/grades';
+import { GRADE_CHOICES, GRADES, GRADUATED, type GradeChoice } from '../master/grades';
 import { childCreateRequestSchema, genderSchema, honorificSchema, type ChildCreateRequest } from '../schema/assessment';
 import { displayNameSchema } from '../schema/coach';
 import type { ChildBulkImportRequest, CoachBulkImportRequest } from '../schema/maintenance';
@@ -42,14 +42,30 @@ const GENDER_ALIASES = aliasMap<z.infer<typeof genderSchema>>([
 
 const SHORT_SCHOOL_NAMES: Record<string, string> = { e: '小', j: '中', h: '高' };
 
-// 学年の表示名（小学1年生）・「生」を省いた形（小学1年）・略し方（小1）・コード（e1）。
-const GRADE_ALIASES = aliasMap(GRADES.flatMap((grade) => {
-  const aliases: [string, typeof grade.code][] = [[grade.code, grade.code], [grade.name, grade.code]];
+// 学年の表示名（小学1年生）・目安の年齢つき（小学1年生（6〜7歳）。画面の表記で、サービス開始時のシートもこの形）・
+// 「生」を省いた形（小学1年）・略し方（小1）・コード（e1）。年齢は目安どおりのときだけ受ける（ほかの学年と取り違えないため）。
+// 画面と同じく高校卒業以上も選べる。
+const GRADE_ALIASES = aliasMap<GradeChoice>(GRADE_CHOICES.flatMap((grade) => {
+  const aliases: [string, GradeChoice][] = [
+    [grade.code, grade.code],
+    [grade.name, grade.code],
+    [`${grade.name}（${grade.ageHint}）`, grade.code],
+  ];
   if (grade.name.endsWith('生')) aliases.push([grade.name.slice(0, -1), grade.code]);
   const school = SHORT_SCHOOL_NAMES[grade.code.charAt(0)];
   if (school) aliases.push([`${school}${grade.code.slice(1)}`, grade.code]);
   return aliases;
-}));
+}).concat(gradeRangeEdgeAliases()));
+
+/**
+ * サービス開始時のシートの、ツールの学年の外の値。「2歳以下」は年少として登録し、翌年4月以降にコーチが状況に応じて学年を直す。
+ * 「19歳以上」は高校卒業以上（2026-12-23 ユーザー判断）。
+ */
+function gradeRangeEdgeAliases(): [string, GradeChoice][] {
+  const youngest = GRADES[0];
+  if (!youngest) return [];
+  return [['2歳以下', youngest.code], ['19歳以上', GRADUATED.code]];
+}
 
 /** 「2025-04」「2025/4」「2025/4/1」「2025年4月」「2025年4月1日」を「2025-04」にそろえる。そろえられない値はそのまま返す。 */
 function monthOfCell(value: string): string {
@@ -94,7 +110,7 @@ const CHILD_FIELD_MESSAGES: Record<keyof ChildCreateRequest, string> = {
   name: 'お名前は1〜30文字で入れてください。',
   honorific: '敬称は くん・ちゃん・さん のどれかにしてください。',
   gender: '性別は 男の子・女の子・選ばない（空欄）のどれかにしてください。',
-  gradeCode: '学年は 年少〜高校3年生（例：小学1年生・小1）で入れてください。',
+  gradeCode: '学年は 年少〜高校3年生か高校卒業以上（例：小学1年生・小1）で入れてください。',
   joinedMonth: '入会月は「2025-04」のように年と月で入れてください。',
 };
 

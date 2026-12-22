@@ -167,6 +167,27 @@ describe('保守用API：コーチの一括登録', () => {
     expect(await coachRow(fresh.id)).toBeNull();
   });
 
+  it('同じメールアドレスのコーチは作らない（別の ID で登録済み・同じ取り込みの中の重なり）。dryRun でも止める', async () => {
+    const existing = await createTestClient();
+    await onboard(existing, 'もとの');
+    const recreated = { id: crypto.randomUUID(), email: existing.email.toUpperCase(), displayName: 'つくりなおし' };
+    const twin = newCoachCells('ふたご');
+    const rows = [recreated, twin, { ...newCoachCells('ふたご2'), email: twin.email }];
+
+    for (const dryRun of [true, false]) {
+      const results = await importCoaches(rows, dryRun);
+      expect(results.map((result) => result.status)).toEqual(['error', 'new', 'error']);
+      expect(results[0]?.error).toContain(`別のユーザーID（${existing.coachId}）`);
+      expect(results[2]?.error).toContain('1行にまとめてください');
+    }
+    expect(await coachRow(recreated.id)).toBeNull();
+    expect((await coachRow(existing.coachId))?.displayName).toBe('もとの');
+    const twins = await testEnv.DB.prepare('SELECT count(*) AS total FROM coaches WHERE lower(email) = ?')
+      .bind(twin.email.toLowerCase())
+      .first<{ total: number }>();
+    expect(twins?.total).toBe(1);
+  });
+
   it('取り込んだコーチは、初めてログインしたときにオンボーディングを出さずに使える', async () => {
     const cells = newCoachCells('いとう');
     await importCoaches([cells]);
@@ -298,17 +319,15 @@ describe('保守用API：お子さまの一括登録', () => {
     expect(await ownedChildCount(other.coachId)).toBe(0);
   });
 
-  it('表示名の無いコーチ・同じメールのコーチが2人いるときは担当にしない', async () => {
+  it('表示名の無いコーチ・いないコーチは担当にしない', async () => {
     const actor = await adminActor();
     const noName = await createTestClient();
     expect((await request(noName, '/me')).status).toBe(200);
-    const twin = newCoachCells('ふたご');
-    await importCoaches([twin, { ...newCoachCells('ふたご2'), email: twin.email }]);
 
-    const [result] = await importChildren(actor, [childCells(noName.email, { memberEmails: twin.email })]);
+    const [result] = await importChildren(actor, [childCells(noName.email, { memberEmails: 'nobody@example.com' })]);
     expect(result?.status).toBe('error');
     expect(result?.error).toContain('表示名が登録されていません');
-    expect(result?.error).toContain('2人以上います');
+    expect(result?.error).toContain('（nobody@example.com）のコーチがいません');
   });
 
   it(`担当が${MAX_ACTIVE_CHILDREN_PER_COACH}名のコーチは、dryRun でも本番でも行ごとに止める`, async () => {

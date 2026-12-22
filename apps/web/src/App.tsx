@@ -127,6 +127,8 @@ function AuthenticatedLayout() {
       <main className="bootError" role="alert">
         <p>{loadError}</p>
         <button type="button" onClick={() => window.location.reload()}>もう一度読み込む</button>
+        {/* 同じメールアドレスのコーチが別のアカウントで登録済みのとき（409）など、読み直しても直らない場合に別のアカウントへ切り替えられるように。 */}
+        <button type="button" onClick={() => void signOut().then(() => navigate('/login', { replace: true }))}>ログアウト</button>
       </main>
     );
   }

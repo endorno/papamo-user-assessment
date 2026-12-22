@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import {
-  GRADES,
+  GRADE_CHOICES,
   isValidMemberNumberBody,
   MEMBER_NUMBER_BODY_PLACEHOLDER,
   MEMBER_NUMBER_FORMAT_MESSAGE,
@@ -12,7 +12,7 @@ import {
   todayInJst,
   type ChildCreateRequest,
   type Gender,
-  type GradeCode,
+  type GradeChoice,
   type Honorific,
 } from '@papamo/shared';
 import { MemberNumberInput } from './MemberNumber';
@@ -42,7 +42,7 @@ export function ChildRegistrationForm({ titleId, onSubmit, cancelTo, extraFields
   const [honorific, setHonorific] = useState<Honorific>('chan');
   const [gender, setGender] = useState<Gender>('unspecified');
   // 学年はレポートに出て、4/1 に自動で進級する起点にもなるため、既定値は置かずに必ず選ばせる。
-  const [gradeCode, setGradeCode] = useState<GradeCode | ''>('');
+  const [gradeCode, setGradeCode] = useState<GradeChoice | ''>('');
   const [joinedMonth, setJoinedMonth] = useState(() => monthOfDate(todayInJst()));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,9 +100,9 @@ export function ChildRegistrationForm({ titleId, onSubmit, cancelTo, extraFields
       </div>
       <div className={styles.formField}>
         <label htmlFor="child-grade">現在の学年</label>
-        <select id="child-grade" value={gradeCode} required onChange={(event) => setGradeCode(event.target.value as GradeCode)}>
+        <select id="child-grade" value={gradeCode} required onChange={(event) => setGradeCode(event.target.value as GradeChoice)}>
           <option value="">選んでください</option>
-          {GRADES.map((grade) => <option key={grade.code} value={grade.code}>{grade.name}（{grade.ageHint}）</option>)}
+          {GRADE_CHOICES.map((grade) => <option key={grade.code} value={grade.code}>{grade.name}（{grade.ageHint}）</option>)}
         </select>
         <small>毎年4月1日に自動で進級します。お困りごとの設問は学年で切り替わります。</small>
       </div>

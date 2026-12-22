@@ -14,20 +14,23 @@ import { parseArgs } from 'node:util';
 import { readCsvTable } from './lib/csv.mjs';
 import { baseUrlOf, confirm, maintenanceEndpoint, runScript, StopError } from './lib/maintenance-api.mjs';
 
-// 列名は仮（PdM と調整中）。決まったらここだけを直す（docs/bulk-import.md の表も）。
+// 列名はサービス開始時のシート（2026-12-21 受領）に合わせる。変えるときはここと docs/bulk-import.md の表を直す。
+// コーチのシートの「User ID」列は読まない（ID は --users のユーザー一覧から、その環境の ID を引く）。
 const COACH_COLUMNS = {
-  email: { header: 'メールアドレス', required: true },
+  email: { header: 'Email', required: true },
   // 空欄は「指定なし」（登録済みのコーチの表示名を変えない）。指定があれば、登録済みのコーチも上書きする。
-  displayName: { header: '表示名', required: true },
+  displayName: { header: 'コーチ名', required: true },
 };
 const CHILD_COLUMNS = {
   memberNumber: { header: '会員番号', required: true },
-  name: { header: 'お名前', required: true },
+  name: { header: '名前', required: true },
   honorific: { header: '敬称', required: true },
   gender: { header: '性別', required: false },
-  grade: { header: '学年', required: true },
-  joinedMonth: { header: '入会月', required: true },
-  ownerEmail: { header: 'オーナーのメールアドレス', required: true },
+  grade: { header: '現在の学年', required: true },
+  // 入会月は年と月の2列。送る前に1つにまとめる（childCellsOf）。
+  joinedYear: { header: '入会月（年）', required: true },
+  joinedMonthOfYear: { header: '入会月（月）', required: true },
+  ownerEmail: { header: '担当コーチEmail', required: true },
   memberEmails: { header: 'ほかの担当のメールアドレス', required: false },
 };
 
@@ -166,6 +169,21 @@ async function importCoaches(target, { csv, users, yes }) {
   return items.some((item) => item.error) ? 1 : 0;
 }
 
+/**
+ * 「入会月（年）」「入会月（月）」の2列を「2025年4月」の形にまとめる（「2025年」「4月」でも「2025」「4」でもよい）。
+ * 書き方のゆれと誤りは、サーバーが入会月の1つの値として確かめる。2列とも空なら空にする（入会月が空、として止まる）。
+ */
+function joinedMonthOf(year, month) {
+  const yearPart = year.normalize('NFKC').trim().replace(/年$/, '');
+  const monthPart = month.normalize('NFKC').trim().replace(/月$/, '');
+  return yearPart || monthPart ? `${yearPart}年${monthPart}月` : '';
+}
+
+/** CSV の1行を、保守用API に送るセルの形にする。 */
+function childCellsOf({ joinedYear, joinedMonthOfYear, ...cells }) {
+  return { ...cells, joinedMonth: joinedMonthOf(joinedYear, joinedMonthOfYear) };
+}
+
 /** 同じお子さま（会員番号とお名前が同じ）の行が CSV の中で重なっていたら、どれも登録しない（どちらが正しいか決められないため）。 */
 function markCsvDuplicates(items) {
   const keyOf = (item) => (item.memberNumber ? `${item.memberNumber}\u0000${item.cells.name.trim()}` : null);
@@ -198,7 +216,7 @@ async function importChildren(target, { csv, actor, yes }) {
   const rows = readCsvTable(pathFromCaller(csv), CHILD_COLUMNS);
   const call = maintenanceEndpoint(target, '/children');
 
-  const items = rows.map((row) => ({ line: row.line, cells: row.cells, tag: row.cells.memberNumber.trim() || '会員番号なし' }));
+  const items = rows.map((row) => ({ line: row.line, cells: childCellsOf(row.cells), tag: row.cells.memberNumber.trim() || '会員番号なし' }));
   const send = (dryRun) => async (batch) => (await call({
     method: 'POST',
     body: JSON.stringify({ dryRun, actorEmail: actor, children: batch.map((item) => item.cells) }),
