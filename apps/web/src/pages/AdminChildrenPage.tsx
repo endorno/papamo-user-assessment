@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import {
@@ -75,6 +75,11 @@ function readQuery(params: URLSearchParams): AdminChildrenQuery {
   return adminChildrenQuerySchema.parse(Object.fromEntries(params));
 }
 
+/** 表の中のコーチ名。絞り込みで選んだコーチは、どの立場で担当しているかが分かるように強調する。 */
+function CoachName({ coach, selected }: { coach: AdminCoach | undefined; selected: boolean }) {
+  return selected ? <mark className={adminStyles.selectedCoach}>{coachLabel(coach)}</mark> : <>{coachLabel(coach)}</>;
+}
+
 function ChildRow({
   child,
   coachById,
@@ -86,8 +91,10 @@ function ChildRow({
 }) {
   const owner = ownerOf(child);
   const ownerCoach = owner ? coachById.get(owner.coachId) : undefined;
-  const members = child.coaches.filter((link) => link.role === 'member');
-  const selectedRole = selectedCoachId ? child.coaches.find((link) => link.coachId === selectedCoachId)?.role : undefined;
+  // 選んだコーチが「ほかN名」に隠れると、一覧に出ている理由が分からなくなるので先頭に出す。
+  const members = child.coaches
+    .filter((link) => link.role === 'member')
+    .sort((first, second) => Number(second.coachId === selectedCoachId) - Number(first.coachId === selectedCoachId));
   const latest = child.latestCompleted;
   return (
     <tr>
@@ -97,11 +104,10 @@ function ChildRow({
         </Link>
         {' '}<ChildMemberNumber memberNumber={child.memberNumber} />
         {child.archivedAt ? <span className={adminStyles.archivedTag}>アーカイブ中</span> : null}
-        {selectedRole ? <span className={adminStyles.roleTag}>{selectedRole === 'owner' ? 'オーナー' : 'メンバー'}</span> : null}
         <span className={adminStyles.cellSub}>{child.grade.name}</span>
       </td>
       <td data-label="オーナー">
-        {owner ? coachLabel(ownerCoach) : <span className={adminStyles.noOwnerTag}>オーナーなし</span>}
+        {owner ? <CoachName coach={ownerCoach} selected={owner.coachId === selectedCoachId} /> : <span className={adminStyles.noOwnerTag}>オーナーなし</span>}
         {/* コーチで絞り込んでいるときは、そのコーチの最終利用を上の欄に出すので、行ごとには繰り返さない。 */}
         {ownerCoach && !child.archivedAt && owner?.coachId !== selectedCoachId && isInactiveCoach(ownerCoach) ? (
           <span className={adminStyles.inactiveTag}>{INACTIVE_COACH_DAYS}日以上利用なし</span>
@@ -110,7 +116,12 @@ function ChildRow({
       <td data-label="ほかの担当">
         {members.length ? (
           <>
-            {members.slice(0, MEMBER_NAMES_SHOWN).map((link) => coachLabel(coachById.get(link.coachId))).join('、')}
+            {members.slice(0, MEMBER_NAMES_SHOWN).map((link, index) => (
+              <Fragment key={link.coachId}>
+                {index > 0 ? '、' : ''}
+                <CoachName coach={coachById.get(link.coachId)} selected={link.coachId === selectedCoachId} />
+              </Fragment>
+            ))}
             {members.length > MEMBER_NAMES_SHOWN ? `、ほか${members.length - MEMBER_NAMES_SHOWN}名` : ''}
           </>
         ) : <span className={adminStyles.cellMuted}>なし</span>}

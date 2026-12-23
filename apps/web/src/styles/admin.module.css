@@ -538,7 +538,6 @@
   color: var(--mute);
 }
 
-.roleTag,
 .archivedTag,
 .noOwnerTag,
 .inactiveTag {
@@ -551,9 +550,13 @@
   white-space: nowrap;
 }
 
-.roleTag {
+/* 絞り込みで選んだコーチの名前。 */
+.selectedCoach {
+  padding: 1px 6px;
+  border-radius: 6px;
   background: var(--violet-soft);
   color: var(--violet-ink);
+  font-weight: 700;
 }
 
 .archivedTag {

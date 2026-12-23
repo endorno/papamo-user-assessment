@@ -210,7 +210,10 @@ describe('管理画面：すべてのお子さま', () => {
     expect(screen.getByText('たなかコーチの担当')).toBeInTheDocument();
     expect(screen.getByText('在籍中の担当 1名（うちオーナー 1名）・')).toBeInTheDocument();
     await waitFor(() => expect(rowNames()).toEqual([expect.stringContaining('ゆい')]));
-    expect(rowNames()[0]).toContain('オーナー');
+    // 選んだコーチは、お子さまの欄のバッジではなく担当の欄の名前で強調する。
+    expect(rowNames()[0]).not.toContain('オーナー');
+    expect(within(screen.getByRole('table')).getByText('たなかコーチ').tagName).toBe('MARK');
+    expect(within(screen.getByRole('table')).getByText('さとうコーチ').tagName).not.toBe('MARK');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'オーナーのお子さまだけ' }));
     await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children?coach=coach-b&role=owner'));
@@ -218,6 +221,27 @@ describe('管理画面：すべてのお子さま', () => {
     fireEvent.click(screen.getByRole('button', { name: 'たなかコーチの選択を外す' }));
     await waitFor(() => expect(listUrls(fetchMock).at(-1)).toBe('/api/admin/children'));
     expect(screen.getByRole('combobox', { name: 'コーチ' })).toHaveFocus();
+  });
+
+  it('選んだコーチがメンバーなら、「ほかN名」に隠さず先頭に出して強調する', async () => {
+    const linkedAt = '2026-05-01T00:00:00.000Z';
+    const child = adminChild({
+      id: '01K7A3B4C5D6E7F8G9HJKMZZ33',
+      name: 'そうた',
+      coaches: [
+        { coachId: 'coach-b', role: 'owner', linkedAt },
+        { coachId: 'admin-1', role: 'member', linkedAt },
+        { coachId: 'coach-c', role: 'member', linkedAt },
+        { coachId: 'coach-a', role: 'member', linkedAt },
+      ],
+    });
+    routeFetch((url) => (url === '/api/admin/coaches' ? response({ coaches: directory }) : response(listResponse([child]))));
+    renderWithProviders(<AdminChildrenPage />, { route: '/admin?coach=coach-a', me: admin });
+
+    const cells = within(await screen.findByRole('table')).getAllByRole('cell');
+    expect(cells[2]).toHaveTextContent('さとうコーチ、じむきょくコーチ、ほか1名');
+    expect(within(cells[2]!).getByText('さとうコーチ').tagName).toBe('MARK');
+    expect(cells[1]!.querySelector('mark')).toBeNull();
   });
 
   it('ヘッダーの「管理」は管理者にだけ出す', () => {
@@ -327,6 +351,19 @@ describe('管理画面：お子さまの詳細', () => {
     expect(screen.getByRole('option')).toHaveTextContent('じむきょくコーチ');
     fireEvent.change(picker, { target: { value: 'new@' } });
     expect(screen.getByText('当てはまるコーチがいません。')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['管理者の代理登録・一括登録なら「管理者」', detail.auditLogs, '管理者'],
+    ['コーチ本人の登録ならコーチ名', detail.auditLogs.filter((log) => log.action !== 'create_child'), 'たなかコーチ'],
+  ])('登録した人に、%sを出す', async (_label, auditLogs, expected) => {
+    routeFetch((url) => (url === '/api/admin/coaches'
+      ? response({ coaches: directory })
+      : response({ child: { ...detail, auditLogs }, coaches: related })));
+    renderDetail();
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    expect(within(profile).getByText('登録した人').nextElementSibling).toHaveTextContent(new RegExp(`^${expected}$`));
   });
 
   it('コーチを探して選び、確認してから担当に追加する', async () => {

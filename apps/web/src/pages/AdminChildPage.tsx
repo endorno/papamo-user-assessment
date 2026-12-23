@@ -175,6 +175,7 @@ export function AdminChildPage() {
   const candidates = (directory.coaches ?? [])
     .filter((coach) => coach.displayName && !linkedIds.has(coach.id))
     .sort(compareCoachLabels);
+  const registeredByAdmin = child.auditLogs.some((log) => log.action === 'create_child');
   const latestReport = child.assessments.find((assessment) => assessment.reportAvailable);
 
   function submitAdd(event: FormEvent<HTMLFormElement>) {
@@ -364,7 +365,8 @@ export function AdminChildPage() {
                   <div><dt>入会月</dt><dd>{formatJapaneseMonth(child.joinedMonth)}</dd></div>
                   <div><dt>4・5種目目</dt><dd>{child.extUnlocked ? '開放済み' : '未開放'}</dd></div>
                   <div><dt>登録日</dt><dd>{formatJapaneseDate(child.createdAt.slice(0, 10))}</dd></div>
-                  <div><dt>登録したコーチ</dt><dd>{coachLabel(coachById.get(child.createdBy))}</dd></div>
+                  {/* createdBy は登録時のオーナー。代理登録・一括登録では本人が登録していないので、コーチ名を出さない。 */}
+                  <div><dt>登録した人</dt><dd>{registeredByAdmin ? '管理者' : coachLabel(coachById.get(child.createdBy))}</dd></div>
                   {child.archivedAt ? <div><dt>アーカイブ</dt><dd>{formatJapaneseDate(child.archivedAt.slice(0, 10))}</dd></div> : null}
                 </dl>
               </section>
