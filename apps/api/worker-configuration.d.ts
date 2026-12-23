@@ -4,7 +4,7 @@ interface __BaseEnv_WorkerBindings {
 	DB: D1Database;
 	BROWSER: BrowserRun;
 	ASSETS: Fetcher;
-	ADMIN_USER_EMAILS: "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,dev-admin@local.test" | "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net";
+	ADMIN_USER_EMAILS: "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,ppmsystem@papamo.net,dev-admin@local.test" | "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,ppmsystem@papamo.net";
 	SUPABASE_URL: string;
 	SUPABASE_JWT_ISSUER: string;
 	SUPABASE_JWT_AUDIENCE: string;
@@ -22,7 +22,7 @@ declare namespace Cloudflare {
 		DB: D1Database;
 		BROWSER: BrowserRun;
 		ASSETS: Fetcher;
-		ADMIN_USER_EMAILS: "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,dev-admin@local.test";
+		ADMIN_USER_EMAILS: "teppei.fujisawa@gmail.com,ryota.susuki@papamo.net,heyasupo.mao@gmail.com,masaya.domen@papamo.net,saaya.uda@papamo.net,heyasupo.miki@gmail.com,masatomo.kadwaki@papamo.net,heyasupo.miyasawa@gmail.com,kazuki.akiyama@papamo.net,cs@papamo.net,ppmsystem@papamo.net,dev-admin@local.test";
 		SUPABASE_URL: string;
 		SUPABASE_JWT_ISSUER: string;
 		SUPABASE_JWT_AUDIENCE: string;
