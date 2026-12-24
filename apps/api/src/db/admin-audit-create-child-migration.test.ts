@@ -9,7 +9,7 @@ const testEnv = env as Env & { TEST_MIGRATIONS: D1Migration[] };
 /** 操作の記録に create_child を足す前（0010 まで）のマイグレーション。ほかのテストと DB を分けるためファイルを分けている。 */
 const CREATE_CHILD_MIGRATION = '0011_admin_audit_create_child.sql';
 
-describe('操作の記録に「代理で登録」（0011）・アーカイブと復元（0013）を足す', () => {
+describe('操作の記録に「代理で登録」（0011）・アーカイブと復元（0013）・登録情報の修正（0014）を足す', () => {
   it('それまでの記録を残したまま 足した操作を受け付け、ほかの値は受け付けない', async () => {
     const index = testEnv.TEST_MIGRATIONS.findIndex(({ name }) => name === CREATE_CHILD_MIGRATION);
     expect(index).toBeGreaterThan(0);
@@ -40,6 +40,7 @@ describe('操作の記録に「代理で登録」（0011）・アーカイブと
     await insertLog('log-2', 'create_child');
     await insertLog('log-4', 'archive_child');
     await insertLog('log-5', 'unarchive_child');
+    await insertLog('log-6', 'update_child');
     await expect(insertLog('log-3', 'unknown')).rejects.toThrow();
 
     // お子さまを削除したら記録も消える（外部キーとインデックスを失っていない）。

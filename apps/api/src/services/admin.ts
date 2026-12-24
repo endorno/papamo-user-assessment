@@ -20,6 +20,7 @@ import {
   type AdminCoach,
   type AdminCoachSummary,
   type AssessmentProgress,
+  type ChildPatchRequest,
   type ChildScheduleState,
   type Honorific,
 } from '@papamo/shared';
@@ -28,13 +29,13 @@ import { dbFor } from '../db/client';
 import { isUniqueConstraintError } from '../db/errors';
 import { adminAuditLogs, assessments, childCoaches, children, coaches, reports } from '../db/schema';
 import type { Env } from '../env';
-import { assertCanTakeChild, assessmentProgressFrom, ChildLimitError, createChild, ownerTransferStatements } from './children';
+import { assertCanTakeChild, assessmentProgressFrom, ChildLimitError, createChild, ownerTransferStatements, patchChildStatement } from './children';
 import { gradeOf } from './child-row';
 import { driveFolderUrl } from './google-drive';
 
 /**
- * 管理画面（/admin）。管理者はすべてのお子さまを見られ、担当の付け外し・アーカイブと復元・削除ができる（AGENTS.md §2.2）。
- * 入力やレポートの更新はしない。直すときは自分を担当に追加してから、通常の画面で行う。
+ * 管理画面（/admin）。管理者はすべてのお子さまを見られ、登録情報の修正・担当の付け外し・アーカイブと復元・削除ができる（AGENTS.md §2.2）。
+ * アセスメントの入力やレポートの更新はしない。直すときは自分を担当に追加してから、通常の画面で行う。
  */
 
 type AdminErrorCode = 'not_found' | 'conflict';
@@ -607,4 +608,29 @@ export async function setArchiveStateByAdmin(env: Env, actorCoachId: string, chi
     db.update(children).set({ archivedAt: archived ? now : null, updatedAt: now }).where(notYet).returning({ id: children.id }),
   ]);
   if (updated.length === 0) throw alreadyDone();
+}
+
+/**
+ * 登録情報（お名前・会員番号・敬称・性別・学年・入会月）を直す。できることは担当コーチの編集と同じで、アーカイブ中は直せない。
+ * 直す前の行を返す（Googleドライブのフォルダ名を合わせるかどうかの判定に使う）。
+ */
+export async function patchChildByAdmin(env: Env, actorCoachId: string, childId: string, input: ChildPatchRequest) {
+  const child = await childOrThrow(env, childId);
+  if (child.archivedAt) {
+    throw new AdminServiceError('conflict', 'アーカイブ中のお子さまは編集できません。先にアーカイブから復元してください。');
+  }
+  const { gradeCode, ...profile } = input;
+  const changed = gradeCode !== undefined
+    || Object.entries(profile).some(([key, value]) => value !== undefined && value !== child[key as keyof typeof profile]);
+  // 何も変えずに保存したときは、記録を増やさない。
+  if (!changed) return child;
+  const db = dbFor(env);
+  const owner = await db.select({ coachId: childCoaches.coachId }).from(childCoaches).where(
+    and(eq(childCoaches.childId, childId), eq(childCoaches.role, 'owner')),
+  ).get();
+  await db.batch([
+    patchChildStatement(env, childId, input),
+    auditLog(env, { childId, actorCoachId, action: 'update_child', targetCoachId: owner?.coachId ?? child.createdBy }, new Date().toISOString()),
+  ]);
+  return child;
 }

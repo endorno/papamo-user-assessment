@@ -3,34 +3,26 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import {
   EXERCISES,
-  GRADE_CHOICES,
   childDetailSchema,
   daysBetween,
-  isValidMemberNumberBody,
-  MEMBER_NUMBER_FORMAT_MESSAGE,
   MEMBER_NUMBER_PLACEHOLDER,
-  memberNumberBody,
-  memberNumberFromBody,
   monthOrdinalSince,
-  normalizeMemberNumberBody,
   nextDueDate,
   todayInJst,
   type ChildDetail,
-  type Gender,
-  type GradeChoice,
-  type Honorific,
+  type ChildPatchRequest,
 } from '@papamo/shared';
 import { apiRequest, ApiClientError } from '../api/client';
 import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
+import { ChildProfileForm } from '../components/ChildProfileForm';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { ChildTabs, isChildTabKey, tabPanelProps, type ChildTabKey } from '../components/ChildTabs';
 import { COACH_MENU_ANCHOR } from '../components/CoachMenu';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CopyCode } from '../components/CopyCode';
-import { ChildMemberNumber, MemberNumberInput } from '../components/MemberNumber';
-import { MonthSelect } from '../components/MonthSelect';
+import { ChildMemberNumber } from '../components/MemberNumber';
 import { RadarChart } from '../components/RadarChart';
 import { useToast } from '../components/Toast';
 import { TroubleSummaryPanel } from '../components/TroubleSummaryPanel';
@@ -38,29 +30,6 @@ import { formatJapaneseDate, formatJapaneseMonth, genderLabel, honorificLabel } 
 import styles from '../styles/page.module.css';
 
 type ConfirmAction = 'start' | 'resolvePending' | 'archive' | 'remove' | 'delete' | null;
-
-interface ChildFormState {
-  name: string;
-  /** 会員番号の接頭辞（CR）の続き。入力中のそのままの値。 */
-  memberNumberBody: string;
-  honorific: Honorific;
-  gender: Gender;
-  /** いまの学年（高校卒業以上を含む）。 */
-  gradeCode: GradeChoice;
-  joinedMonth: string;
-}
-
-function formFromChild(child: ChildDetail): ChildFormState {
-  const currentGrade = GRADE_CHOICES.find(({ code }) => code === child.grade.code)?.code;
-  return {
-    name: child.name,
-    memberNumberBody: memberNumberBody(child.memberNumber),
-    honorific: child.honorific,
-    gender: child.gender,
-    gradeCode: currentGrade ?? child.gradeCode,
-    joinedMonth: child.joinedMonth,
-  };
-}
 
 function readChild(value: unknown): ChildDetail {
   const parsed = childDetailSchema.safeParse((value as { child?: unknown }).child);
@@ -116,7 +85,6 @@ export function ChildPage() {
   const [forbidden, setForbidden] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
-  const [childForm, setChildForm] = useState<ChildFormState | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
@@ -138,9 +106,7 @@ export function ChildPage() {
     const currentSession = sessionRef.current;
     if (!currentSession || !id) return;
     const response = await apiRequest<unknown>(`/children/${id}`, currentSession);
-    const loaded = readChild(response);
-    setChild(loaded);
-    setChildForm(formFromChild(loaded));
+    setChild(readChild(response));
   }, [id]);
 
   useEffect(() => {
@@ -190,37 +156,16 @@ export function ChildPage() {
     }, 'アセスメントを開始できませんでした。');
   }
 
-  async function saveProfile() {
-    if (!session || !id || !child || !childForm) return;
-    if (!childForm.name.trim()) {
-      setActionError('お名前を入力してください。');
-      return;
-    }
-    if (!isValidMemberNumberBody(normalizeMemberNumberBody(childForm.memberNumberBody))) {
-      setActionError(MEMBER_NUMBER_FORMAT_MESSAGE);
-      return;
-    }
+  async function saveProfile(values: ChildPatchRequest) {
+    if (!session || !id) return;
     await runAction(async () => {
-      await apiRequest(`/children/${id}`, session, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          name: childForm.name.trim(),
-          memberNumber: memberNumberFromBody(childForm.memberNumberBody),
-          honorific: childForm.honorific,
-          gender: childForm.gender,
-          joinedMonth: childForm.joinedMonth,
-          // 学年は欄を変えたときだけ送る。登録時の学年（child.gradeCode）と比べると、進級した後に
-          // 登録時と同じ学年へ戻す修正（4月に年中になった子を年少に戻すなど）が送られないため、表示中の学年と比べる。
-          ...(childForm.gradeCode === formFromChild(child).gradeCode ? {} : { gradeCode: childForm.gradeCode }),
-        }),
-      });
+      await apiRequest(`/children/${id}`, session, { method: 'PATCH', body: JSON.stringify(values) });
       await reload();
       setEditingProfile(false);
     }, '登録情報を保存できませんでした。');
   }
 
   function cancelProfileEdit() {
-    if (child) setChildForm(formFromChild(child));
     setEditingProfile(false);
     setActionError(null);
   }
@@ -518,47 +463,14 @@ export function ChildPage() {
                     <div><h2 id="profile-title">登録情報</h2><p className={styles.muted}>お名前・会員番号・性別・学年・入会月の修正</p></div>
                     {!readOnly && !editingProfile ? <button className={styles.compactButton} type="button" onClick={() => setEditingProfile(true)}>編集</button> : null}
                   </div>
-                  {editingProfile && childForm ? (
-                    <form className={styles.childProfileForm} onSubmit={(event) => { event.preventDefault(); void saveProfile(); }}>
-                      <div className={styles.nameFields}>
-                        <div className={styles.formField}>
-                          <label htmlFor="profile-child-name">お名前（下の名前）</label>
-                          <input id="profile-child-name" value={childForm.name} maxLength={30} required onChange={(event) => setChildForm((current) => current ? { ...current, name: event.target.value } : current)} />
-                        </div>
-                        <div className={styles.formField}>
-                          <label htmlFor="profile-child-honorific">敬称</label>
-                          <select id="profile-child-honorific" value={childForm.honorific} onChange={(event) => setChildForm((current) => current ? { ...current, honorific: event.target.value as Honorific } : current)}>
-                            <option value="kun">くん</option><option value="chan">ちゃん</option><option value="san">さん</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div className={styles.formField}>
-                        <label htmlFor="profile-child-member-number">会員番号</label>
-                        <MemberNumberInput id="profile-child-member-number" value={childForm.memberNumberBody} onChange={(value) => setChildForm((current) => current ? { ...current, memberNumberBody: value } : current)} />
-                      </div>
-                      <div className={styles.formField}>
-                        <label htmlFor="profile-child-gender">性別</label>
-                        <select id="profile-child-gender" value={childForm.gender} onChange={(event) => setChildForm((current) => current ? { ...current, gender: event.target.value as Gender } : current)}>
-                          <option value="boy">男の子</option><option value="girl">女の子</option><option value="unspecified">選ばない</option>
-                        </select>
-                        <small>敬称とは連動しません。呼び方は敬称で選んでください。</small>
-                      </div>
-                      <div className={styles.formField}>
-                        <label htmlFor="profile-child-grade">現在の学年</label>
-                        <select id="profile-child-grade" value={childForm.gradeCode} onChange={(event) => setChildForm((current) => current ? { ...current, gradeCode: event.target.value as GradeChoice } : current)}>
-                          {GRADE_CHOICES.map((grade) => <option key={grade.code} value={grade.code}>{grade.name}（{grade.ageHint}）</option>)}
-                        </select>
-                        <small>修正した学年を現在年度の基準として、次の4月から自動で進級します。</small>
-                      </div>
-                      <div className={styles.formField}>
-                        <label htmlFor="profile-child-joined">入会月</label>
-                        <MonthSelect id="profile-child-joined" label="入会月" value={childForm.joinedMonth} onChange={(joinedMonth) => setChildForm((current) => current ? { ...current, joinedMonth } : current)} />
-                      </div>
-                      <div className={styles.inlineActions}>
-                        <button className={styles.primaryButton} type="submit" disabled={busy}>保存</button>
-                        <button className={styles.secondaryButton} type="button" onClick={cancelProfileEdit}>キャンセル</button>
-                      </div>
-                    </form>
+                  {editingProfile ? (
+                    <ChildProfileForm
+                      child={child}
+                      busy={busy}
+                      onInvalid={setActionError}
+                      onSave={(values) => void saveProfile(values)}
+                      onCancel={cancelProfileEdit}
+                    />
                   ) : (
                     <dl className={styles.profileSummary}>
                       <div><dt>お名前</dt><dd>{childName}</dd></div>

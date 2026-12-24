@@ -483,4 +483,42 @@ describe('管理画面：お子さまの詳細', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '完全に削除する' }));
     expect(await screen.findByText('ゆいちゃん（CR12345）の登録を削除しました。')).toBeInTheDocument();
   });
+
+  it('登録情報を直して保存する。失敗したら入力を残して理由を出す', async () => {
+    const updated: AdminChildDetail = { ...detail, name: 'ゆいな', memberNumber: 'CR99999' };
+    let failing = true;
+    const fetchMock = routeFetch((url, init) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url !== `/api/admin/children/${detail.id}`) return undefined;
+      if (init?.method !== 'PATCH') return response({ child: detail, coaches: related });
+      return failing ? response({ error: { code: 'internal', message: '保存できませんでした。' } }, 500) : response({ child: updated, coaches: related });
+    });
+    renderDetail();
+
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    fireEvent.click(within(profile).getByRole('button', { name: '編集' }));
+    expect(within(profile).getByLabelText('現在の学年')).toHaveValue('e1');
+    fireEvent.change(within(profile).getByLabelText('お名前（下の名前）'), { target: { value: 'ゆいな' } });
+    fireEvent.change(within(profile).getByLabelText('会員番号'), { target: { value: '99999' } });
+    fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
+    expect(await within(profile).findByRole('alert')).toHaveTextContent('保存できませんでした。');
+    expect(within(profile).getByLabelText('お名前（下の名前）')).toHaveValue('ゆいな');
+
+    failing = false;
+    fireEvent.click(within(profile).getByRole('button', { name: '保存' }));
+    expect(await screen.findByRole('heading', { name: 'ゆいなちゃん' })).toBeInTheDocument();
+    expect(within(profile).getByRole('button', { name: '編集' })).toBeInTheDocument();
+    const call = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH').at(-1);
+    // 学年は変えていないので送らない（送ると今年度の基準で置き直してしまうため）。
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ name: 'ゆいな', memberNumber: 'CR99999', honorific: 'chan', gender: 'girl', joinedMonth: '2026-04' });
+  });
+
+  it('アーカイブ中は登録情報の編集を出さない', async () => {
+    routeFetch((url) => (url === '/api/admin/coaches'
+      ? response({ coaches: directory })
+      : response({ child: { ...detail, archivedAt: recently, state: null }, coaches: related })));
+    renderDetail();
+    const profile = await screen.findByRole('region', { name: '登録情報' });
+    expect(within(profile).queryByRole('button', { name: '編集' })).not.toBeInTheDocument();
+  });
 });

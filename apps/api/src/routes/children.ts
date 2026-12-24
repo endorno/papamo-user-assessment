@@ -31,7 +31,7 @@ import {
 import { deleteChildWithFolder } from '../services/child-deletion';
 import { AssessmentServiceError, createAssessment } from '../services/assessments';
 import { driveFailureMessage } from '../services/google-drive';
-import { childFolderName, logDriveFailure, openChildFolder, syncChildFolder } from '../services/report-drive';
+import { isChildFolderRenamed, logDriveFailure, openChildFolder, syncChildFolder } from '../services/report-drive';
 
 const OPEN_FOLDER_FAILED_MESSAGE = 'Googleドライブのフォルダを開けませんでした。少し待ってからもう一度お試しください。続くときは管理者に連絡してください。';
 
@@ -176,12 +176,7 @@ childrenRoutes.patch('/:id', async (context) => {
   // フォルダ名（会員番号_お名前敬称）が変わるときは、Googleドライブのフォルダ名もその場で合わせる。
   // 仮の会員番号で登録して後から直すことが多く、最初のレポートまで仮の名前のフォルダを残さないため。
   const drive = context.get('drive')(context.env);
-  const renamed = childFolderName(current) !== childFolderName({
-    memberNumber: parsed.data.memberNumber ?? current.memberNumber,
-    name: parsed.data.name ?? current.name,
-    honorific: parsed.data.honorific ?? current.honorific,
-  });
-  if (drive && renamed) await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'rename'));
+  if (drive && isChildFolderRenamed(current, parsed.data)) await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'rename'));
   const serialized = await getChildForCoach(context.env, childId, context.get('coach').id);
   if (!serialized) {
     return jsonError(context, 'internal', '更新結果を読み込めませんでした。', 500);

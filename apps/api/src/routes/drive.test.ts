@@ -515,6 +515,20 @@ describe('お子さまの登録・登録情報の変更・削除とGoogleドラ�
     expect(drive.calls).toBe(callsBefore);
   });
 
+  it('管理者が会員番号・お名前を直したときも、お子さまのフォルダの名前を合わせる', async () => {
+    const drive = new FakeDrive();
+    const owner = await driveClient(drive);
+    const admin = await driveClient(drive, { admin: true });
+    await onboard(owner);
+    await onboard(admin, '事務局');
+    const child = await createChild(owner, 'ひな');
+    const [folder] = childFolderOf(drive, owner);
+
+    const response = await request(admin, `/admin/children/${child.id}`, { method: 'PATCH', body: JSON.stringify({ memberNumber: 'CR65432', name: 'ひなの' }) });
+    expect(response.status).toBe(200);
+    expect(drive.items.get(folder!.id)?.name).toBe('CR65432_ひなのちゃん');
+  });
+
   it('フォルダを作る前に登録していたお子さまは、登録情報を直してもフォルダを作らない', async () => {
     const drive = new FakeDrive();
     const owner = await driveClient(drive);

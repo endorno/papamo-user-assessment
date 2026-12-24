@@ -395,6 +395,51 @@ describe('管理画面の API', () => {
     expect((await adminDetail(admin, child.id)).auditLogs).toEqual([]);
   });
 
+  describe('管理者による登録情報の修正（PATCH /admin/children/:id）', () => {
+    const patch = (client: TestClient, childId: string, body: unknown) =>
+      request(client, `/admin/children/${childId}`, { method: 'PATCH', body: JSON.stringify(body) });
+
+    async function setup() {
+      const owner = await createTestClient();
+      const admin = await createTestClient({ admin: true });
+      await onboard(owner);
+      await onboard(admin, '事務局');
+      return { owner, admin, child: await createChild(owner, 'こはる') };
+    }
+
+    it('担当していなくても全項目を直せ、担当コーチの画面にも反映し、記録を残す', async () => {
+      const { owner, admin, child } = await setup();
+      const response = await patch(admin, child.id, {
+        name: 'こはく', memberNumber: 'CR76543', honorific: 'san', gender: 'girl', gradeCode: 'j1', joinedMonth: '2025-05',
+      });
+      expect(response.status).toBe(200);
+      const expected = { name: 'こはく', memberNumber: 'CR76543', honorific: 'san', gender: 'girl', joinedMonth: '2025-05', grade: { code: 'j1' } };
+      const updated = adminChildDetailResponseSchema.parse(await response.json()).child;
+      expect(updated).toMatchObject(expected);
+      expect(updated.coaches).toEqual([expect.objectContaining({ coachId: owner.coachId, role: 'owner' })]);
+      expect(updated.auditLogs.map((log) => [log.action, log.actorCoachId, log.targetCoachId])).toEqual([['update_child', admin.coachId, owner.coachId]]);
+      expect(childDetailResponseSchema.parse(await (await request(owner, `/children/${child.id}`)).json()).child).toMatchObject(expected);
+
+      // 何も変えない保存では記録を増やさない。
+      expect((await patch(admin, child.id, { name: 'こはく', memberNumber: 'CR76543' })).status).toBe(200);
+      expect((await adminDetail(admin, child.id)).auditLogs).toHaveLength(1);
+
+      // 高校卒業以上も担当コーチの編集と同じく選べる。
+      const graduated = await patch(admin, child.id, { gradeCode: 'graduated' });
+      expect(adminChildDetailResponseSchema.parse(await graduated.json()).child.grade.code).toBe('graduated');
+    });
+
+    it('不正な値は400、アーカイブ中は409、管理者でなければ403、存在しなければ404', async () => {
+      const { owner, admin, child } = await setup();
+      expect((await patch(admin, child.id, { memberNumber: 'ABC' })).status).toBe(400);
+      expect((await patch(owner, child.id, { name: 'べつ' })).status).toBe(403);
+      expect((await patch(admin, 'missing', { name: 'べつ' })).status).toBe(404);
+      expect((await request(admin, `/admin/children/${child.id}/archive`, { method: 'POST' })).status).toBe(200);
+      expect((await patch(admin, child.id, { name: 'べつ' })).status).toBe(409);
+      expect((await adminDetail(admin, child.id)).name).toBe('こはる');
+    });
+  });
+
   describe('管理者によるアーカイブ・復元・削除', () => {
     const act = (client: TestClient, childId: string, action: 'archive' | 'unarchive') =>
       request(client, `/admin/children/${childId}/${action}`, { method: 'POST' });

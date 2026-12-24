@@ -424,8 +424,8 @@ export async function getChildForCoach(env: Env, childId: string, coachId: strin
 }
 
 // 学年を直したときは、その学年を現在年度の基準として置き直す（次の4月から自動で進級する。高校卒業以上の保存のしかたも storedGradeOf）。
-export async function patchChild(env: Env, childId: string, input: ChildPatchRequest) {
-  await dbFor(env).update(children).set({
+export function patchChildStatement(env: Env, childId: string, input: ChildPatchRequest) {
+  return dbFor(env).update(children).set({
     ...(input.name === undefined ? {} : { name: input.name }),
     ...(input.memberNumber === undefined ? {} : { memberNumber: input.memberNumber }),
     ...(input.honorific === undefined ? {} : { honorific: input.honorific }),
@@ -433,7 +433,11 @@ export async function patchChild(env: Env, childId: string, input: ChildPatchReq
     ...(input.joinedMonth === undefined ? {} : { joinedMonth: input.joinedMonth }),
     ...(input.gradeCode === undefined ? {} : storedGradeOf(input.gradeCode, todayInJst())),
     updatedAt: new Date().toISOString(),
-  }).where(eq(children.id, childId)).run();
+  }).where(eq(children.id, childId));
+}
+
+export async function patchChild(env: Env, childId: string, input: ChildPatchRequest) {
+  await patchChildStatement(env, childId, input).run();
 }
 
 /**

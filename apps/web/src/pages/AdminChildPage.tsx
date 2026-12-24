@@ -3,15 +3,18 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import {
   adminChildDetailResponseSchema,
+  MEMBER_NUMBER_PLACEHOLDER,
   type AdminAuditLog,
   type AdminChildDetail,
   type AdminCoach,
+  type ChildPatchRequest,
 } from '@papamo/shared';
 import { useAdminCoaches } from '../api/admin';
 import { ApiClientError, apiRequest } from '../api/client';
 import { useMe } from '../app/MeContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
 import { AppHeader } from '../components/AppHeader';
+import { ChildProfileForm } from '../components/ChildProfileForm';
 import { ChildStatusBadge } from '../components/ChildStatusBadge';
 import { CoachCombobox } from '../components/CoachCombobox';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -61,6 +64,7 @@ function auditMessage(log: AdminAuditLog, coachById: ReadonlyMap<string, AdminCo
   const target = coachLabel(coachById.get(log.targetCoachId));
   if (log.action === 'add_member') return `${target}を担当に追加しました`;
   if (log.action === 'remove_member') return `${target}を担当から外しました`;
+  if (log.action === 'update_child') return '登録情報を直しました';
   if (log.action === 'archive_child') return 'アーカイブしました';
   if (log.action === 'unarchive_child') return 'アーカイブから復元しました';
   if (log.action === 'create_child') return `${target}をオーナーにして登録しました`;
@@ -70,7 +74,7 @@ function auditMessage(log: AdminAuditLog, coachById: ReadonlyMap<string, AdminCo
 
 /**
  * 管理画面：お子さまの詳細（AGENTS.md §2.2）。担当していなくても、登録情報・共有コード・担当コーチ・アセスメントの履歴を見られる。
- * 管理者が行えるのは担当の付け外し・アーカイブと復元・最初のレポートの前の削除で、削除のほかは操作の記録に残る。入力を直すときは自分を担当に追加して、子どもページから行う。
+ * 管理者が行えるのは登録情報の修正・担当の付け外し・アーカイブと復元・最初のレポートの前の削除で、削除のほかは操作の記録に残る。アセスメントの入力を直すときは自分を担当に追加して、子どもページから行う。
  */
 export function AdminChildPage() {
   const { id } = useParams();
@@ -85,6 +89,8 @@ export function AdminChildPage() {
   const [selectedCoachId, setSelectedCoachId] = useState('');
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // トークンの更新で読み直さない（開いたときと操作の後だけ読む）。
   const sessionRef = useRef(session);
@@ -132,6 +138,7 @@ export function AdminChildPage() {
       if (action.kind === 'archive' || action.kind === 'unarchive') {
         setDetail(readDetail(await apiRequest<unknown>(`/admin/children/${id}/${action.kind}`, currentSession, { method: 'POST' })));
         setPending(null);
+        setEditingProfile(false);
         showToast(action.kind === 'archive' ? `${childName}をアーカイブしました。` : `${childName}を復元しました。`);
         return;
       }
@@ -162,6 +169,21 @@ export function AdminChildPage() {
       setBusy(false);
     }
   }, [coachById, detail, id, me?.id, navigate, showToast]);
+
+  async function saveProfile(values: ChildPatchRequest) {
+    if (!session || !id) return;
+    setBusy(true);
+    setProfileError(null);
+    try {
+      setDetail(readDetail(await apiRequest<unknown>(`/admin/children/${id}`, session, { method: 'PATCH', body: JSON.stringify(values) })));
+      setEditingProfile(false);
+      showToast('登録情報を保存しました。');
+    } catch (caught) {
+      setProfileError(caught instanceof Error ? caught.message : '登録情報を保存できませんでした。');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (loadError) {
     return (
@@ -415,9 +437,30 @@ export function AdminChildPage() {
               </section>
 
               <section className={styles.panel} aria-labelledby="profile-title">
-                <div className={styles.sectionHeader}><div><h2 id="profile-title">登録情報</h2></div></div>
-                <dl className={styles.profileSummary}>
-                  <div><dt>会員番号</dt><dd>{child.memberNumber}</dd></div>
+                <div className={styles.sectionHeader}>
+                  <div><h2 id="profile-title">登録情報</h2>{child.archivedAt ? <p className={styles.muted}>アーカイブ中は直せません</p> : null}</div>
+                  {!child.archivedAt && !editingProfile ? <button className={styles.compactButton} type="button" disabled={busy} onClick={() => { setProfileError(null); setEditingProfile(true); }}>編集</button> : null}
+                </div>
+                {editingProfile ? (
+                  <ChildProfileForm
+                    child={child}
+                    busy={busy}
+                    error={profileError}
+                    onInvalid={setProfileError}
+                    onSave={(values) => void saveProfile(values)}
+                    onCancel={() => setEditingProfile(false)}
+                  />
+                ) : <dl className={styles.profileSummary}>
+                  <div><dt>お名前</dt><dd>{childName}</dd></div>
+                  <div>
+                    <dt>会員番号</dt>
+                    <dd>
+                      {child.memberNumber}
+                      {child.memberNumber === MEMBER_NUMBER_PLACEHOLDER && !child.archivedAt
+                        ? <small className={styles.memberNumberNote}>仮の番号です。「編集」から予約システムの会員番号に直してください。</small>
+                        : null}
+                    </dd>
+                  </div>
                   <div><dt>性別</dt><dd>{genderLabel(child.gender)}</dd></div>
                   <div><dt>現在の学年</dt><dd>{child.grade.name}（{child.grade.ageHint}）</dd></div>
                   <div><dt>入会月</dt><dd>{formatJapaneseMonth(child.joinedMonth)}</dd></div>
@@ -426,7 +469,7 @@ export function AdminChildPage() {
                   {/* createdBy は登録時のオーナー。代理登録・一括登録では本人が登録していないので、コーチ名を出さない。 */}
                   <div><dt>登録した人</dt><dd>{registeredByAdmin ? '管理者' : coachLabel(coachById.get(child.createdBy))}</dd></div>
                   {child.archivedAt ? <div><dt>アーカイブ</dt><dd>{formatJapaneseDate(child.archivedAt.slice(0, 10))}</dd></div> : null}
-                </dl>
+                </dl>}
               </section>
 
               <section className={styles.panel} aria-labelledby="removal-title">
@@ -445,7 +488,7 @@ export function AdminChildPage() {
 
               <section className={styles.panel} aria-labelledby="audit-title">
                 <div className={styles.sectionHeader}>
-                  <div><h2 id="audit-title">管理者による操作の記録</h2><p className={styles.muted}>登録・担当の付け外し・アーカイブと復元を残しています</p></div>
+                  <div><h2 id="audit-title">管理者による操作の記録</h2><p className={styles.muted}>登録・登録情報の修正・担当の付け外し・アーカイブと復元を残しています</p></div>
                 </div>
                 {child.auditLogs.length ? (
                   <ol className={adminStyles.auditList}>

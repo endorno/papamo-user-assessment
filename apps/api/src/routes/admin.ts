@@ -5,6 +5,7 @@ import {
   adminChildrenQuerySchema,
   adminChildrenResponseSchema,
   adminCoachesResponseSchema,
+  childPatchRequestSchema,
 } from '@papamo/shared';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -20,12 +21,13 @@ import {
   getAdminChild,
   listAdminChildren,
   listAdminCoaches,
+  patchChildByAdmin,
   removeMemberByAdmin,
   setArchiveStateByAdmin,
   transferOwnerByAdmin,
 } from '../services/admin';
 import { deleteChildWithFolder } from '../services/child-deletion';
-import { syncChildFolder } from '../services/report-drive';
+import { isChildFolderRenamed, syncChildFolder } from '../services/report-drive';
 
 /**
  * 管理画面の API。管理者（メニュー構築サイトと同じ許可リスト）だけが使える。
@@ -117,6 +119,29 @@ adminRoutes.post('/children', async (context) => {
     return context.json(adminChildDetailResponseSchema.parse(await getAdminChild(context.env, childId)), 201);
   } catch (caught) {
     return serviceError(context, caught, 'admin.children.get');
+  }
+});
+
+// 登録情報を直す。担当コーチの編集（`PATCH /children/:id`）と同じ項目・条件で、操作は記録に残す。
+adminRoutes.patch('/children/:id', async (context) => {
+  const childId = context.req.param('id');
+  let body: unknown;
+  try {
+    body = await context.req.json();
+  } catch {
+    return jsonError(context, 'validation', '入力内容を確認してください。', 400);
+  }
+  const parsed = childPatchRequestSchema.safeParse(body);
+  if (!parsed.success) return jsonError(context, 'validation', '入力内容を確認してください。', 400);
+  try {
+    const before = await patchChildByAdmin(context.env, context.get('coach').id, childId, parsed.data);
+    const drive = context.get('drive')(context.env);
+    if (drive && isChildFolderRenamed(before, parsed.data)) {
+      await continueAfterResponse(context, syncChildFolder(context.env, drive, childId, 'rename'));
+    }
+    return await detailResponse(context, childId);
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.update');
   }
 });
 

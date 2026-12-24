@@ -4,6 +4,7 @@ import {
   formatCoachName,
   honorificLabel,
   reportFileTitle,
+  type ChildPatchRequest,
   type Honorific,
   type ReportAudience,
   type ReportDrive,
@@ -45,6 +46,15 @@ export function coachFolderName(coach: Pick<CoachRow, 'displayName' | 'email'>) 
 /** 他の台帳と突き合わせやすいよう会員番号を先頭に置く。会員番号やお名前を直したら、次の保存で名前を合わせる。 */
 export function childFolderName(child: Pick<ChildRow, 'memberNumber' | 'name' | 'honorific'>) {
   return `${child.memberNumber}_${child.name}${honorificLabel(child.honorific as Honorific)}`;
+}
+
+/** 登録情報の変更で、フォルダ名（会員番号・お名前・敬称）が変わるか。 */
+export function isChildFolderRenamed(current: ChildRow, patch: ChildPatchRequest) {
+  return childFolderName(current) !== childFolderName({
+    memberNumber: patch.memberNumber ?? current.memberNumber,
+    name: patch.name ?? current.name,
+    honorific: patch.honorific ?? current.honorific,
+  });
 }
 
 function sameValue(column: SQLiteColumn, value: string | null): SQL {

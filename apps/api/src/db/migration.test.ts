@@ -23,6 +23,7 @@ describe('D1初期マイグレーション', () => {
       '0011_admin_audit_create_child.sql',
       '0012_coach_email_unique.sql',
       '0013_admin_audit_archive.sql',
+      '0014_admin_audit_update_child.sql',
     ]);
 
     await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
