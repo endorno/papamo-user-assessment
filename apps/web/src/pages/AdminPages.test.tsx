@@ -429,4 +429,58 @@ describe('管理画面：お子さまの詳細', () => {
       expect(within(row).queryByRole('button', { name: 'オーナーにする' })).not.toBeInTheDocument();
     });
   });
+
+  it('確認してからアーカイブし、復元できる表示に変える。レポートがあれば削除は出さない', async () => {
+    const archived: AdminChildDetail = { ...detail, archivedAt: recently, state: null };
+    const fetchMock = routeFetch((url) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (url === `/api/admin/children/${detail.id}`) return response({ child: detail, coaches: related });
+      if (url === `/api/admin/children/${detail.id}/archive`) return response({ child: archived, coaches: related });
+      return undefined;
+    });
+    renderDetail();
+
+    const panel = await screen.findByRole('region', { name: 'アーカイブ・削除' });
+    expect(within(panel).queryByRole('button', { name: '登録を完全に削除' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: '退会としてアーカイブ' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('会員番号：CR12345');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'アーカイブする' }));
+
+    expect(await within(panel).findByRole('button', { name: 'アーカイブから復元' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/archive'))?.[1]).toMatchObject({ method: 'POST' });
+  });
+
+  it('レポートの前なら、どの登録かと消えるものを確かめてから削除する。失敗したらダイアログに理由を出す', async () => {
+    const unreported: AdminChildDetail = {
+      ...detail,
+      driveFolderUrl: 'https://drive.google.com/drive/folders/x',
+      assessments: [{ ...detail.assessments[0]!, seqNo: 1, status: 'draft', completedAt: null, reportAvailable: false }],
+    };
+    let failing = true;
+    const fetchMock = routeFetch((url, init) => {
+      if (url === '/api/admin/coaches') return response({ coaches: directory });
+      if (init?.method === 'DELETE') {
+        return failing ? response({ error: { code: 'internal', message: '削除を中止しました。' } }, 500) : new Response(null, { status: 204 });
+      }
+      if (url === `/api/admin/children/${detail.id}`) return response({ child: unreported, coaches: related });
+      return undefined;
+    });
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: '登録を完全に削除' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('会員番号：CR12345');
+    expect(dialog).toHaveTextContent('オーナー：たなかコーチ');
+    expect(dialog).toHaveTextContent('入力中の第1回アセスメントも消えます');
+    expect(dialog).toHaveTextContent('フォルダもゴミ箱へ移します');
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '完全に削除する' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('削除を中止しました。');
+
+    failing = false;
+    fireEvent.click(within(dialog).getByRole('button', { name: '完全に削除する' }));
+    expect(await screen.findByText('ゆいちゃん（CR12345）の登録を削除しました。')).toBeInTheDocument();
+  });
 });

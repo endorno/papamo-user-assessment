@@ -136,7 +136,7 @@ export const adminChildCreateRequestSchema = childCreateRequestSchema.extend({
   ownerCoachId: z.string().min(1),
 });
 
-export const adminAuditActionSchema = z.enum(['add_member', 'transfer_owner', 'remove_member', 'create_child']);
+export const adminAuditActionSchema = z.enum(['add_member', 'transfer_owner', 'remove_member', 'create_child', 'archive_child', 'unarchive_child']);
 
 export const adminAuditLogSchema = z.object({
   id: z.string(),

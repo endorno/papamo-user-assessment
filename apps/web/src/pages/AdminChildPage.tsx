@@ -39,8 +39,14 @@ import styles from '../styles/page.module.css';
 
 type Detail = { child: AdminChildDetail; coaches: AdminCoach[] };
 
-/** 確認してから行う担当の操作。 */
+/** 確認してから行う操作。 */
 type PendingAction =
+  | { kind: 'archive' }
+  | { kind: 'unarchive' }
+  | { kind: 'delete' }
+  | CoachAction;
+
+type CoachAction =
   | { kind: 'add'; coachId: string }
   | { kind: 'owner'; coachId: string }
   | { kind: 'remove'; coachId: string };
@@ -55,6 +61,8 @@ function auditMessage(log: AdminAuditLog, coachById: ReadonlyMap<string, AdminCo
   const target = coachLabel(coachById.get(log.targetCoachId));
   if (log.action === 'add_member') return `${target}を担当に追加しました`;
   if (log.action === 'remove_member') return `${target}を担当から外しました`;
+  if (log.action === 'archive_child') return 'アーカイブしました';
+  if (log.action === 'unarchive_child') return 'アーカイブから復元しました';
   if (log.action === 'create_child') return `${target}をオーナーにして登録しました`;
   const previous = log.previousOwnerId ? `（元のオーナー：${coachLabel(coachById.get(log.previousOwnerId))}）` : '';
   return `${target}をオーナーにしました${previous}`;
@@ -62,7 +70,7 @@ function auditMessage(log: AdminAuditLog, coachById: ReadonlyMap<string, AdminCo
 
 /**
  * 管理画面：お子さまの詳細（AGENTS.md §2.2）。担当していなくても、登録情報・共有コード・担当コーチ・アセスメントの履歴を見られる。
- * 管理者が行えるのは担当の付け外しだけで、操作は記録に残る。入力を直すときは自分を担当に追加して、子どもページから行う。
+ * 管理者が行えるのは担当の付け外し・アーカイブと復元・最初のレポートの前の削除で、削除のほかは操作の記録に残る。入力を直すときは自分を担当に追加して、子どもページから行う。
  */
 export function AdminChildPage() {
   const { id } = useParams();
@@ -114,8 +122,20 @@ export function AdminChildPage() {
     setBusy(true);
     setActionError(null);
     const childName = `${detail.child.name}${honorificLabel(detail.child.honorific)}`;
-    const target = action.coachId === me?.id ? '自分' : coachLabel(coachById.get(action.coachId));
     try {
+      if (action.kind === 'delete') {
+        await apiRequest(`/admin/children/${id}`, currentSession, { method: 'DELETE' });
+        showToast(`${childName}（${detail.child.memberNumber}）の登録を削除しました。`);
+        void navigate(childrenListPath(), { replace: true });
+        return;
+      }
+      if (action.kind === 'archive' || action.kind === 'unarchive') {
+        setDetail(readDetail(await apiRequest<unknown>(`/admin/children/${id}/${action.kind}`, currentSession, { method: 'POST' })));
+        setPending(null);
+        showToast(action.kind === 'archive' ? `${childName}をアーカイブしました。` : `${childName}を復元しました。`);
+        return;
+      }
+      const target = action.coachId === me?.id ? '自分' : coachLabel(coachById.get(action.coachId));
       const response = action.kind === 'remove'
         ? await apiRequest<unknown>(`/admin/children/${id}/members/${action.coachId}`, currentSession, { method: 'DELETE' })
         : await apiRequest<unknown>(`/admin/children/${id}/${action.kind === 'owner' ? 'owner' : 'members'}`, currentSession, {
@@ -176,6 +196,7 @@ export function AdminChildPage() {
     .filter((coach) => coach.displayName && !linkedIds.has(coach.id))
     .sort(compareCoachLabels);
   const registeredByAdmin = child.auditLogs.some((log) => log.action === 'create_child');
+  const draft = child.assessments.find((assessment) => assessment.status === 'draft');
   const latestReport = child.assessments.find((assessment) => assessment.reportAvailable);
 
   function submitAdd(event: FormEvent<HTMLFormElement>) {
@@ -184,6 +205,30 @@ export function AdminChildPage() {
   }
 
   const confirmation = pending ? (() => {
+    if (pending.kind === 'archive') {
+      return {
+        title: `${childName}をアーカイブしますか？`,
+        message: '担当しているすべてのコーチの一覧から隠れ、記録は閲覧だけになります。オーナーと担当は変わらず、あとから復元できます。操作は記録に残ります。',
+        confirmLabel: 'アーカイブする',
+        tone: 'danger' as const,
+      };
+    }
+    if (pending.kind === 'unarchive') {
+      return {
+        title: `${childName}を復元しますか？`,
+        message: '担当しているコーチの一覧に戻り、記録の入力もできるようになります。操作は記録に残ります。',
+        confirmLabel: '復元する',
+        tone: 'primary' as const,
+      };
+    }
+    if (pending.kind === 'delete') {
+      return {
+        title: `${childName}の登録を完全に削除しますか？`,
+        message: '担当しているすべてのコーチの一覧からも消えます。この操作は取り消せません。',
+        confirmLabel: '完全に削除する',
+        tone: 'danger' as const,
+      };
+    }
     const target = pending.coachId === me?.id ? '自分' : coachLabel(coachById.get(pending.coachId));
     if (pending.kind === 'add') {
       return {
@@ -208,6 +253,19 @@ export function AdminChildPage() {
       tone: 'danger' as const,
     };
   })() : null;
+
+  // 同じお名前の登録（重複）を片付けるときに取り違えないよう、どの登録かを確認ダイアログにも出す。
+  const identityDetail = pending?.kind === 'archive' || pending?.kind === 'delete' ? (
+    <>
+      <p>会員番号：{child.memberNumber}</p>
+      <p>オーナー：{owner ? coachLabel(ownerCoach) : 'なし'}</p>
+      <p>登録日：{formatJapaneseDate(child.createdAt.slice(0, 10))}</p>
+      {pending.kind === 'delete' && draft ? <p><strong>入力中の第{draft.seqNo}回アセスメントも消えます。</strong></p> : null}
+      {pending.kind === 'delete' && child.driveFolderUrl ? (
+        <p>Googleドライブのこのお子さまのフォルダもゴミ箱へ移します。残したいファイルがあれば、先に別の場所へ移してください。</p>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <div className={styles.pageFrame}>
@@ -371,9 +429,23 @@ export function AdminChildPage() {
                 </dl>
               </section>
 
+              <section className={styles.panel} aria-labelledby="removal-title">
+                <div className={styles.sectionHeader}>
+                  <div><h2 id="removal-title">アーカイブ・削除</h2><p className={styles.muted}>退会したお子さまはアーカイブします。記録は残り、いつでも復元できます</p></div>
+                </div>
+                <div className={styles.managementActions}>
+                  {child.archivedAt
+                    ? <button className={styles.secondaryButton} type="button" disabled={busy} onClick={() => setPending({ kind: 'unarchive' })}>アーカイブから復元</button>
+                    : <button className={styles.dangerButton} type="button" disabled={busy} onClick={() => setPending({ kind: 'archive' })}>退会としてアーカイブ</button>}
+                  {latestReport
+                    ? <p className={styles.muted}>レポートを作成したお子さまは削除できません。</p>
+                    : <button className={styles.dangerButton} type="button" disabled={busy} onClick={() => setPending({ kind: 'delete' })}>登録を完全に削除</button>}
+                </div>
+              </section>
+
               <section className={styles.panel} aria-labelledby="audit-title">
                 <div className={styles.sectionHeader}>
-                  <div><h2 id="audit-title">管理者による操作の記録</h2><p className={styles.muted}>担当の付け外しを残しています</p></div>
+                  <div><h2 id="audit-title">管理者による操作の記録</h2><p className={styles.muted}>登録・担当の付け外し・アーカイブと復元を残しています</p></div>
                 </div>
                 {child.auditLogs.length ? (
                   <ol className={adminStyles.auditList}>
@@ -396,6 +468,7 @@ export function AdminChildPage() {
         message={confirmation?.message ?? ''}
         confirmLabel={confirmation?.confirmLabel ?? ''}
         tone={confirmation?.tone ?? 'primary'}
+        detail={identityDetail}
         busy={busy}
         error={actionError}
         onCancel={() => {

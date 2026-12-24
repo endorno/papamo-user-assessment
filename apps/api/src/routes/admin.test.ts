@@ -395,6 +395,92 @@ describe('管理画面の API', () => {
     expect((await adminDetail(admin, child.id)).auditLogs).toEqual([]);
   });
 
+  describe('管理者によるアーカイブ・復元・削除', () => {
+    const act = (client: TestClient, childId: string, action: 'archive' | 'unarchive') =>
+      request(client, `/admin/children/${childId}/${action}`, { method: 'POST' });
+    const remove = (client: TestClient, childId: string) => request(client, `/admin/children/${childId}`, { method: 'DELETE' });
+
+    async function setup() {
+      const owner = await createTestClient();
+      const admin = await createTestClient({ admin: true });
+      await onboard(owner);
+      await onboard(admin, '事務局');
+      return { owner, admin };
+    }
+
+    it('担当していなくてもアーカイブ・復元でき、担当は変えずに記録を残す', async () => {
+      const { owner, admin } = await setup();
+      const child = await createChild(owner, 'つむぎ');
+
+      const archived = await act(admin, child.id, 'archive');
+      expect(archived.status).toBe(200);
+      expect(adminChildDetailResponseSchema.parse(await archived.json()).child.archivedAt).not.toBeNull();
+      expect(childrenResponseSchema.parse(await (await request(owner, '/children')).json()).children).toEqual([]);
+      expect((await act(admin, child.id, 'archive')).status).toBe(409);
+
+      expect((await act(admin, child.id, 'unarchive')).status).toBe(200);
+      expect((await act(admin, child.id, 'unarchive')).status).toBe(409);
+      expect(childrenResponseSchema.parse(await (await request(owner, '/children')).json()).children.map((item) => item.id)).toEqual([child.id]);
+
+      const detail = await adminDetail(admin, child.id);
+      expect(detail.archivedAt).toBeNull();
+      expect(detail.coaches).toEqual([expect.objectContaining({ coachId: owner.coachId, role: 'owner' })]);
+      expect(detail.auditLogs.map((log) => [log.action, log.actorCoachId, log.targetCoachId])).toEqual([
+        ['unarchive_child', admin.coachId, owner.coachId],
+        ['archive_child', admin.coachId, owner.coachId],
+      ]);
+    });
+
+    it('オーナーの担当が上限に達していたら復元を409で止める', async () => {
+      const { owner, admin } = await setup();
+      const child = await createChild(owner, 'いつき');
+      expect((await act(admin, child.id, 'archive')).status).toBe(200);
+      await insertOwnedChildren(owner.coachId, MAX_ACTIVE_CHILDREN_PER_COACH, '復元上限');
+
+      const response = await act(admin, child.id, 'unarchive');
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({ error: { message: expect.stringContaining('オーナーのコーチ') } });
+      expect((await adminDetail(admin, child.id)).archivedAt).not.toBeNull();
+    });
+
+    it('最初のレポートの前なら、記録の残るお子さまも入力中の回と担当ごと削除し、ほかのお子さまは残す', async () => {
+      const { owner, admin } = await setup();
+      const child = await createChild(owner, 'かなで');
+      const kept = await createChild(owner, 'かなで');
+      expect((await request(owner, `/children/${child.id}/assessments`, { method: 'POST', body: JSON.stringify({ unlockExt: false }) })).status).toBe(201);
+      expect((await act(admin, child.id, 'archive')).status).toBe(200);
+
+      expect((await remove(admin, child.id)).status).toBe(204);
+      expect((await request(admin, `/admin/children/${child.id}`)).status).toBe(404);
+      expect((await remove(admin, child.id)).status).toBe(404);
+      expect(childrenResponseSchema.parse(await (await request(owner, '/children')).json()).children.map((item) => item.id)).toEqual([kept.id]);
+    });
+
+    it('レポートのあるお子さまは409で削除できない', async () => {
+      const { owner, admin } = await setup();
+      const child = await createChild(owner, 'みなと');
+      await createCompletedAssessment(owner, child.id);
+
+      expect((await remove(admin, child.id)).status).toBe(409);
+      expect((await adminDetail(admin, child.id)).assessments).toHaveLength(1);
+    });
+
+    it('管理者でなければ、オーナーでも403', async () => {
+      const { owner } = await setup();
+      const child = await createChild(owner, 'ひなた');
+      expect((await act(owner, child.id, 'archive')).status).toBe(403);
+      expect((await act(owner, child.id, 'unarchive')).status).toBe(403);
+      expect((await remove(owner, child.id)).status).toBe(403);
+      expect((await request(owner, `/children/${child.id}`)).status).toBe(200);
+    });
+
+    it('存在しないお子さまは404', async () => {
+      const { admin } = await setup();
+      expect((await act(admin, 'missing', 'archive')).status).toBe(404);
+      expect((await remove(admin, 'missing')).status).toBe(404);
+    });
+  });
+
   describe('管理者が、ほかのコーチをオーナーにして登録する（POST /admin/children）', () => {
     const registration = { name: 'みらい', honorific: 'chan', gradeCode: 'k2', joinedMonth: '2026-12', memberNumber: 'CR22222' };
     const register = (client: TestClient, extra: Record<string, unknown>) =>

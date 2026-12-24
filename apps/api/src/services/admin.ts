@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { ulid } from 'ulid';
 
 import {
@@ -33,7 +33,7 @@ import { gradeOf } from './child-row';
 import { driveFolderUrl } from './google-drive';
 
 /**
- * 管理画面（/admin）。管理者はすべてのお子さまを見られ、担当の付け外しができる（AGENTS.md §2.2）。
+ * 管理画面（/admin）。管理者はすべてのお子さまを見られ、担当の付け外し・アーカイブと復元・削除ができる（AGENTS.md §2.2）。
  * 入力やレポートの更新はしない。直すときは自分を担当に追加してから、通常の画面で行う。
  */
 
@@ -405,7 +405,7 @@ export async function getAdminChild(env: Env, childId: string): Promise<{ child:
   };
 }
 
-async function childOrThrow(env: Env, childId: string) {
+export async function childOrThrow(env: Env, childId: string) {
   const child = await dbFor(env).select().from(children).where(eq(children.id, childId)).get();
   if (!child) throw new AdminServiceError('not_found', 'お子さまが見つかりません。');
   return child;
@@ -561,4 +561,50 @@ export async function removeMemberByAdmin(env: Env, actorCoachId: string, childI
   if (removed.length === 0) {
     throw new AdminServiceError('conflict', 'ほかの操作で担当が変わりました。読み込み直してから操作してください。');
   }
+}
+
+/**
+ * アーカイブ（退会）・復元。オーナーと担当は変えない。
+ * 復元すると担当の人数が増えるので、コーチの画面からの復元と同じくオーナーの上限を確かめる。
+ */
+export async function setArchiveStateByAdmin(env: Env, actorCoachId: string, childId: string, archived: boolean) {
+  const child = await childOrThrow(env, childId);
+  const alreadyDone = () => new AdminServiceError(
+    'conflict',
+    archived ? 'このお子さまはすでにアーカイブされています。読み込み直してください。' : 'このお子さまはアーカイブされていません。読み込み直してください。',
+  );
+  if (Boolean(child.archivedAt) === archived) throw alreadyDone();
+  const db = dbFor(env);
+  const owner = await db.select({ coachId: childCoaches.coachId }).from(childCoaches).where(
+    and(eq(childCoaches.childId, childId), eq(childCoaches.role, 'owner')),
+  ).get();
+  if (!archived && owner) {
+    try {
+      await assertCanTakeChild(env, owner.coachId);
+    } catch (caught) {
+      if (caught instanceof ChildLimitError) {
+        throw new AdminServiceError('conflict', `オーナーのコーチがすでに${MAX_ACTIVE_CHILDREN_PER_COACH}名のお子さまを担当しているため、復元できません。先にほかのコーチへオーナーを移してください。`);
+      }
+      throw caught;
+    }
+  }
+  const now = new Date().toISOString();
+  // 同時に押されても記録が二重に残らないよう、記録と更新を同じ「まだ変わっていなければ」の条件で書く。
+  const notYet = and(eq(children.id, childId), archived ? isNull(children.archivedAt) : isNotNull(children.archivedAt));
+  const [, updated] = await db.batch([
+    db.insert(adminAuditLogs).select(
+      db.select({
+        id: sql<string>`${ulid()}`.as('id'),
+        childId: sql<string>`${childId}`.as('child_id'),
+        actorCoachId: sql<string>`${actorCoachId}`.as('actor_coach_id'),
+        action: sql<string>`${archived ? 'archive_child' : 'unarchive_child'}`.as('action'),
+        // 相手のいない操作なので、そのときのオーナー（いなければ登録時のオーナー）を残す。
+        targetCoachId: sql<string>`${owner?.coachId ?? child.createdBy}`.as('target_coach_id'),
+        previousOwnerId: sql<string | null>`NULL`.as('previous_owner_id'),
+        createdAt: sql<string>`${now}`.as('created_at'),
+      }).from(children).where(notYet),
+    ),
+    db.update(children).set({ archivedAt: archived ? now : null, updatedAt: now }).where(notYet).returning({ id: children.id }),
+  ]);
+  if (updated.length === 0) throw alreadyDone();
 }

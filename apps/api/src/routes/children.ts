@@ -18,10 +18,8 @@ import { internalError, jsonError } from '../http/errors';
 import {
   assertCanTakeChild,
   childById,
-  childHasReport,
   ChildLimitError,
   createChild,
-  deleteChildBeforeFirstReport,
   getChildForCoach,
   importChild,
   listChildren,
@@ -30,11 +28,11 @@ import {
   requireMembership,
   setArchiveState,
 } from '../services/children';
+import { deleteChildWithFolder } from '../services/child-deletion';
 import { AssessmentServiceError, createAssessment } from '../services/assessments';
-import { driveFailureKind, driveFailureMessage } from '../services/google-drive';
-import { childFolderName, logDriveFailure, openChildFolder, syncChildFolder, trashChildFolder } from '../services/report-drive';
+import { driveFailureMessage } from '../services/google-drive';
+import { childFolderName, logDriveFailure, openChildFolder, syncChildFolder } from '../services/report-drive';
 
-const REPORTED_CHILD_MESSAGE = '最初のレポートを作成したお子さまは削除できません。';
 const OPEN_FOLDER_FAILED_MESSAGE = 'Googleドライブのフォルダを開けませんでした。少し待ってからもう一度お試しください。続くときは管理者に連絡してください。';
 
 export const childrenRoutes = new Hono<{
@@ -225,27 +223,8 @@ childrenRoutes.delete('/:id', async (context) => {
   if (membership !== 'owner') {
     return jsonError(context, 'forbidden', 'お子さまの削除はオーナーのみ行えます。', 403);
   }
-  if (await childHasReport(context.env, childId)) {
-    return jsonError(context, 'conflict', REPORTED_CHILD_MESSAGE, 409);
-  }
-  // 登録時に作ったGoogleドライブのフォルダも、先にゴミ箱へ移す。削除した後では記録が無くなり、だれも片付けられない
-  // 空のフォルダが残るため、移せなかったら削除を止めて、もう一度押してもらう。
-  const drive = context.get('drive')(context.env);
-  if (drive && child.driveFolderId) {
-    try {
-      await trashChildFolder(drive, child.driveFolderId);
-    } catch (caught) {
-      logDriveFailure('trash_child_folder', { childId, folderId: child.driveFolderId }, caught);
-      const next = driveFailureKind(caught) === 'setup'
-        ? '管理者に共有ドライブの設定を確認してもらってください。'
-        : '少し待ってからもう一度お試しください。';
-      return jsonError(context, 'internal', `Googleドライブのフォルダをゴミ箱へ移せなかったため、削除を中止しました。${next}`, 500);
-    }
-  }
-  // 確かめてから削除するまでの間にレポートが作られた場合も、ここで止まる（ゴミ箱へ移したフォルダは、次に開いたときに作り直す）。
-  if (!(await deleteChildBeforeFirstReport(context.env, childId))) {
-    return jsonError(context, 'conflict', REPORTED_CHILD_MESSAGE, 409);
-  }
+  const result = await deleteChildWithFolder(context.env, context.get('drive')(context.env), child);
+  if (!result.ok) return jsonError(context, result.code, result.message, result.status);
   return context.body(null, 204);
 });
 

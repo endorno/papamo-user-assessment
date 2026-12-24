@@ -8,3 +8,5 @@ dist/
 coverage/
 *.log
 /tmp/
+
+data/initial-data/*

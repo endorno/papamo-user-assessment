@@ -15,13 +15,16 @@ import { internalError, jsonError } from '../http/errors';
 import {
   addMemberByAdmin,
   AdminServiceError,
+  childOrThrow,
   createChildByAdmin,
   getAdminChild,
   listAdminChildren,
   listAdminCoaches,
   removeMemberByAdmin,
+  setArchiveStateByAdmin,
   transferOwnerByAdmin,
 } from '../services/admin';
+import { deleteChildWithFolder } from '../services/child-deletion';
 import { syncChildFolder } from '../services/report-drive';
 
 /**
@@ -158,4 +161,39 @@ adminRoutes.delete('/children/:id/members/:coachId', async (context) => {
   } catch (caught) {
     return serviceError(context, caught, 'admin.children.remove_member');
   }
+});
+
+adminRoutes.post('/children/:id/archive', async (context) => {
+  const childId = context.req.param('id');
+  try {
+    await setArchiveStateByAdmin(context.env, context.get('coach').id, childId, true);
+    return await detailResponse(context, childId);
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.archive');
+  }
+});
+
+adminRoutes.post('/children/:id/unarchive', async (context) => {
+  const childId = context.req.param('id');
+  try {
+    await setArchiveStateByAdmin(context.env, context.get('coach').id, childId, false);
+    return await detailResponse(context, childId);
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.unarchive');
+  }
+});
+
+// 最初のレポートの前だけ削除できる（オーナーの削除と同じ条件）。レポートのあるお子さまはアーカイブする。
+adminRoutes.delete('/children/:id', async (context) => {
+  const childId = context.req.param('id');
+  try {
+    const child = await childOrThrow(context.env, childId);
+    const result = await deleteChildWithFolder(context.env, context.get('drive')(context.env), child);
+    if (!result.ok) return jsonError(context, result.code, result.message, result.status);
+  } catch (caught) {
+    return serviceError(context, caught, 'admin.children.delete');
+  }
+  // 操作の記録（admin_audit_logs）はお子さまと一緒に消えるため、だれがどの ID を消したかはログに残す。
+  console.log(JSON.stringify({ event: 'admin_child_deleted', childId, actorCoachId: context.get('coach').id }));
+  return context.body(null, 204);
 });

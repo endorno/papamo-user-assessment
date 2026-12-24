@@ -168,7 +168,7 @@ export const adminAuditLogs = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [
-    check('admin_audit_logs_action', sql`${table.action} IN ('add_member', 'transfer_owner', 'remove_member', 'create_child')`),
+    check('admin_audit_logs_action', sql`${table.action} IN ('add_member', 'transfer_owner', 'remove_member', 'create_child', 'archive_child', 'unarchive_child')`),
     index('admin_audit_logs_child_id').on(table.childId, table.createdAt),
   ],
 );
