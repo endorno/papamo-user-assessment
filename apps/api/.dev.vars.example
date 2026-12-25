@@ -7,6 +7,9 @@ NON_PRODUCTION_TOOLS_ENABLED=true
 # Googleドライブへの保存を試すときだけ設定する（docs/google-drive.md）。空のままなら保存しない。
 DRIVE_ROOT_FOLDER_ID=
 GOOGLE_SERVICE_ACCOUNT_KEY=
+# 集計用のスプレッドシートへの書き出しを試すときだけ設定する（docs/analytics-sheet.md）。空のままなら書き出さない。
+ANALYTICS_SPREADSHEET_ID=
+APP_ORIGIN=http://localhost:5173
 # 管理者（/admin）。空なら wrangler.toml の [vars] の値（本番と同じ管理者）を使う。手元で別のアカウントを管理者にするときだけ書く。
 # メールアドレスか Supabase のユーザーIDをカンマ区切りで。どちらかに当たれば管理者（lesson-admin と同じ判定）。
 # ADMIN_USER_EMAILS=

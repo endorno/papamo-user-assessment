@@ -15,6 +15,7 @@ import { Hono } from 'hono';
 import type { AppContext, AppVariables, Env } from '../env';
 import { internalError, jsonError } from '../http/errors';
 import { bearerToken } from '../middleware/auth';
+import { runAnalyticsExport } from '../services/analytics-sheet';
 import { BulkImportError, importChildren, importCoaches } from '../services/bulk-import';
 import { backfillChildFolders, countChildrenWithoutFolder } from '../services/drive-folder-backfill';
 import type { DriveConnector } from '../services/google-drive';
@@ -108,6 +109,17 @@ export function maintenanceRoutes(drive: DriveConnector) {
       return context.json(driveFolderBackfillResponseSchema.parse(result));
     } catch (caught) {
       return internalError(context, caught, 'maintenance.drive_folders.backfill', 'フォルダをまとめて作れませんでした。');
+    }
+  });
+
+  // 集計用シートへの書き出しを、夜の定期実行を待たずに行う（初回の設定の確認と、失敗したときのやり直し。docs/analytics-sheet.md）。
+  routes.post('/analytics-sheet', async (context) => {
+    try {
+      const result = await runAnalyticsExport(context.env);
+      if (!result) return jsonError(context, 'not_found', '集計用のスプレッドシートは設定されていません。', 404);
+      return context.json(result);
+    } catch (caught) {
+      return internalError(context, caught, 'maintenance.analytics_sheet', '集計用のスプレッドシートへ書き出せませんでした。');
     }
   });
 

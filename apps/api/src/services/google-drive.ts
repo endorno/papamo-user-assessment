@@ -3,7 +3,8 @@ import { importPKCS8, SignJWT } from 'jose';
 import type { Env } from '../env';
 
 /*
- * Googleドライブ（共有ドライブ）へのアクセス。googleapis の SDK は Node 前提で重いため、REST API を fetch で呼ぶ。
+ * Googleドライブ（共有ドライブ）へのアクセス。認証と送り直しは Googleスプレッドシート（google-sheets.ts）と共用する。
+ * googleapis の SDK は Node 前提で重いため、REST API を fetch で呼ぶ。
  * 認証はサービスアカウントの鍵で署名した JWT をアクセストークンに引き換える（OAuth 2.0 の JWT bearer）。
  */
 
@@ -11,6 +12,7 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 // サービスアカウントが触れるのは共有されたフォルダだけなので、drive スコープでも範囲はそこに限られる。
+// Sheets API もこのスコープで呼べる。
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const FOLDER_MIME_TYPE = 'application/vnd.google-apps.folder';
 const PDF_MIME_TYPE = 'application/pdf';
@@ -65,7 +67,7 @@ export class GoogleDriveError extends Error {
     readonly reason?: string,
   ) {
     // ログに残すため、ファイル名などを含みうる Google 側のメッセージは載せず、理由のコードだけにする。
-    super(`Google Drive API の ${operation} が失敗しました（${status}${reason ? ` ${reason}` : ''}）`);
+    super(`Google API の ${operation} が失敗しました（${status}${reason ? ` ${reason}` : ''}）`);
     this.name = 'GoogleDriveError';
   }
 }
@@ -195,11 +197,12 @@ export interface DriveClientOptions {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function createGoogleDriveClient(
+/** サービスアカウントの認証をつけて Google の API へ送る。混雑・一時的な障害は送り直す。 */
+export function createGoogleSender(
   credentials: ServiceAccountCredentials,
   fetchImpl: Fetch = fetch,
   { wait = sleep, random = Math.random }: DriveClientOptions = {},
-): DriveClient {
+) {
   async function accessToken() {
     const cached = tokenCache.get(credentials.clientEmail);
     if (cached && cached.expiresAt > Date.now()) return cached.token;
@@ -209,7 +212,7 @@ export function createGoogleDriveClient(
   }
 
   /** 認証をつけて送る。404 を呼び出し側で扱えるよう、allowNotFound のときは null を返す。 */
-  async function send(operation: string, url: string, init: RequestInit, allowNotFound = false): Promise<Response | null> {
+  return async function send(operation: string, url: string, init: RequestInit, allowNotFound = false): Promise<Response | null> {
     for (let attempt = 0; ; attempt += 1) {
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${await accessToken()}`);
@@ -228,7 +231,15 @@ export function createGoogleDriveClient(
       }
       throw new GoogleDriveError(operation, response.status, reason);
     }
-  }
+  };
+}
+
+export function createGoogleDriveClient(
+  credentials: ServiceAccountCredentials,
+  fetchImpl: Fetch = fetch,
+  options: DriveClientOptions = {},
+): DriveClient {
+  const send = createGoogleSender(credentials, fetchImpl, options);
 
   async function idOf(response: Response | null) {
     const body = (await response?.json()) as { id?: string } | undefined;
@@ -305,13 +316,10 @@ export function createGoogleDriveClient(
   };
 }
 
-/** 保存先フォルダとサービスアカウントの鍵がそろっているときだけ Drive へ保存する。 */
-export const connectGoogleDrive: DriveConnector = (env) => {
-  const rootFolderId = env.DRIVE_ROOT_FOLDER_ID?.trim();
-  if (!rootFolderId) return null;
-  let credentials: ServiceAccountCredentials | null;
+/** 環境に登録されたサービスアカウントの鍵。無い・読めないときは null。 */
+export function serviceAccountOf(env: Env): ServiceAccountCredentials | null {
   try {
-    credentials = parseServiceAccountKey(env.GOOGLE_SERVICE_ACCOUNT_KEY);
+    return parseServiceAccountKey(env.GOOGLE_SERVICE_ACCOUNT_KEY);
   } catch (caught) {
     // 鍵の中身はログに出さない。設定の誤りに気づけるよう、読めなかったことだけを残す。
     console.error(JSON.stringify({
@@ -320,6 +328,13 @@ export const connectGoogleDrive: DriveConnector = (env) => {
     }));
     return null;
   }
+}
+
+/** 保存先フォルダとサービスアカウントの鍵がそろっているときだけ Drive へ保存する。 */
+export const connectGoogleDrive: DriveConnector = (env) => {
+  const rootFolderId = env.DRIVE_ROOT_FOLDER_ID?.trim();
+  if (!rootFolderId) return null;
+  const credentials = serviceAccountOf(env);
   if (!credentials) return null;
   return { client: createGoogleDriveClient(credentials), rootFolderId };
 };

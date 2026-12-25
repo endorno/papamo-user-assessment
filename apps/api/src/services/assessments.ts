@@ -85,7 +85,10 @@ export function currentInputOf(row: Pick<AssessmentRow, 'assessedOn' | 'unlockEx
  * レポートへ反映した内容を正にし、完了後に編集してまだ反映していない内容は含めない。
  * レポートの入力が残っていない古い行だけ、いまの入力で代用する。
  */
-function confirmedInputOf(row: AssessmentRow, reportInput: string | null | undefined): ReportedInput {
+export function confirmedInputOf(
+  row: Pick<AssessmentRow, 'assessedOn' | 'unlockExt' | 'data'>,
+  reportInput: string | null | undefined,
+): ReportedInput {
   return parseReportedInput(reportInput) ?? {
     assessedOn: row.assessedOn,
     unlockExt: row.unlockExt,

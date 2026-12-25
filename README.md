@@ -123,6 +123,8 @@ pnpm --filter @papamo/api db:rebuild:staging -- --confirm papamo-user-assessment
 
 Googleドライブへのレポート保存には、サービスアカウントの鍵を Secret `GOOGLE_SERVICE_ACCOUNT_KEY` として環境ごとに登録します。サービスアカウントの作り方と共有ドライブの設定は `docs/google-drive.md` を参照してください。鍵が無い環境（ローカルの既定）では Drive に保存せず、レポート画面に紙面確認用の「コーチ向けPDF」ボタンを出します。
 
+完了したアセスメントと目標（COPM）は、毎晩2時に集計用の Googleスプレッドシートへ書き出します。SV が全体の傾向を見て、確認するレポートを選ぶためのものです。設定と列の説明は `docs/analytics-sheet.md` を参照してください。
+
 `deploy:staging` は shared・web・api をビルドしてから `wrangler deploy --env staging` を実行します。D1 マイグレーションは自動実行しないため、DB 変更があるときは先に `pnpm db:migrate:staging` を実行してください。Google OAuth と Supabase の設定を含む初回手順は `docs/staging-deployment.md` を参照してください。
 
 本番D1のマイグレーションはデプロイ前に `pnpm db:migrate:production` で適用します。ステージング・本番とも、実行前に `apps/api/wrangler.toml` の対象D1 IDを確認してください。

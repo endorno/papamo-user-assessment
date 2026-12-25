@@ -343,6 +343,17 @@ export function previousCopmGoal(goal: CopmGoal, previous: readonly CopmGoal[]):
   ));
 }
 
+/**
+ * 目標の前回の採点。前回の回から引き継いだ目標はその採点、無ければツール導入前（Excel）の採点（baseline）。
+ * 新しく立てた目標は undefined。レポートと集計用シートで同じ値になるよう、ここだけで決める。
+ */
+export function previousCopmScoresOf(goal: CompletedCopmGoal, previousGoals: readonly CopmGoal[]) {
+  const previous = previousCopmGoal(goal, previousGoals);
+  return previous
+    ? { performance: previous.performance, satisfaction: previous.satisfaction, importance: previous.importance }
+    : goal.baseline && { ...goal.baseline };
+}
+
 export type CopmBaselineKey = keyof NonNullable<CopmGoal['baseline']>;
 
 /** 前回の点数（ツール導入前）の片方を選び直す。両方とも空になったら前回の点数ごと外す（新しく立てた目標と同じ扱いにするため）。 */
@@ -371,6 +382,8 @@ export function parseStoredCompletedData(value: unknown): CompletedAssessmentDat
 export type AssessmentData = z.infer<typeof assessmentDataDraftSchema>;
 export type CompletedAssessmentData = z.infer<typeof assessmentDataCompletedSchema>;
 export type CopmGoal = z.infer<typeof copmGoalSchema>;
+/** 完了した回の目標（文言が空でなく、前回の採点は遂行度・満足度の両方がそろっている）。 */
+export type CompletedCopmGoal = CompletedAssessmentData['copm'][number];
 export type Honorific = z.infer<typeof honorificSchema>;
 export type Gender = z.infer<typeof genderSchema>;
 export type ChildCreateRequest = z.infer<typeof childCreateRequestSchema>;

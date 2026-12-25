@@ -6,7 +6,7 @@ import type { ReportPdfRenderer } from './services/report-pdf';
 
 export type Env = Omit<
   WorkerBindings,
-  'APP_ENV' | 'NON_PRODUCTION_TOOLS_ENABLED' | 'GOOGLE_SERVICE_ACCOUNT_KEY' | 'ADMIN_USER_EMAILS'
+  'APP_ENV' | 'NON_PRODUCTION_TOOLS_ENABLED' | 'GOOGLE_SERVICE_ACCOUNT_KEY' | 'ADMIN_USER_EMAILS' | 'ANALYTICS_SPREADSHEET_ID' | 'APP_ORIGIN'
 > & {
   APP_ENV: 'local' | 'staging' | 'production';
   NON_PRODUCTION_TOOLS_ENABLED: 'true' | 'false';
@@ -22,6 +22,10 @@ export type Env = Omit<
    * wrangler types は .dev.vars にあるときしか型を出さない。設定していない環境があるので optional で宣言する。
    */
   GOOGLE_SERVICE_ACCOUNT_KEY?: string;
+  /** 集計用のスプレッドシートの ID。空なら書き出さない（services/analytics-sheet.ts）。 */
+  ANALYTICS_SPREADSHEET_ID?: string;
+  /** このツールの公開先（例 https://user-assessment.heyasupo-lab.com）。リクエストの無い定期実行でリンクを作るのに使う。 */
+  APP_ORIGIN?: string;
   /**
    * 保守用API（/api/maintenance/*）のトークン。使うときだけ `wrangler secret put` で入れ、使い終わったら消す。
    * 入っていない（または短すぎる）間は、保守用API は 404 を返す（routes/maintenance.ts）。

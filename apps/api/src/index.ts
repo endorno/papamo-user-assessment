@@ -16,6 +16,7 @@ import { adminRoutes } from './routes/admin';
 import { maintenanceRoutes } from './routes/maintenance';
 import { renderReportPdf, type ReportPdfRenderer } from './services/report-pdf';
 import { connectGoogleDrive, driveFailureMessage, driveFolderUrl, type DriveConnector } from './services/google-drive';
+import { runAnalyticsExport } from './services/analytics-sheet';
 import { logDriveFailure, openCoachFolder } from './services/report-drive';
 
 // テストではヘッドレス Chrome と Googleドライブを使わないよう、PDF生成と Drive の接続を差し替えられるようにする。
@@ -151,5 +152,10 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  // 定期実行は集計用シートへの書き出しだけ（wrangler.toml の [triggers]）。失敗は投げて、Cloudflare の実行履歴にも失敗と残す。
+  async scheduled(_controller: ScheduledController, env: Env) {
+    await runAnalyticsExport(env);
   },
 } satisfies ExportedHandler<Env>;

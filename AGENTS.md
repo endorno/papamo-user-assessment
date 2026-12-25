@@ -89,7 +89,7 @@
   - **登録では必須**。登録情報からいつでも直せる。番号がわからないときのため、登録欄の既定値は仮の `00000`（保存は `CR00000`＝`MEMBER_NUMBER_PLACEHOLDER`）で、そのまま登録できる。会員番号を入れる前に登録していたお子さまにも同じ仮の番号を入れた（マイグレーション `0008_member_number`。当時は `CR00000000`）。画面では「（仮）」の印と直し方を添える。仮の番号を `CR00000` にしたマイグレーション `0010_member_number_placeholder` では、以前の仮の番号 `CR00000000` と、英字を含むなど「CR」＋半角数字（1〜20桁）でない番号を `CR00000` にし、「CR」＋半角数字の番号は桁数を問わずそのまま残した。0010 は「CR」＋5桁以外をすべて仮の番号に戻す内容（`0010_member_number_five_digits`。staging・ローカルには適用済み）だったが、本番には数字だけの4〜9桁の番号があったため、本番に当てる前に書き換えて名前を変えた（2026-12-20）。名前を変えたので staging・ローカルではもう一度流れるが、旧版の後の番号はそのまま残る。
   - 兄弟で同じ番号を使うことがあるため **重複を許す**（UNIQUE にしない）。検索は一部一致で、同じ番号のお子さまは全員当たる。
   - 名前（ニックネーム）はコーチ間で重なることがあるため、会員番号を名前に添えて見分ける。保護者向けレポートの紙面には出さない（PDFのファイル名とDriveのフォルダ名の先頭には付ける。§2.5）。
-  - それまで同名を見分けるのに使っていた **IDの末尾4文字（短縮ID `#7K3Q`）は廃止** した（2026-12-11）。内部のID（ULID）はDBの主キーとして残すが、画面には出さず、検索の対象にもしない。
+  - それまで同名を見分けるのに使っていた **IDの末尾4文字（短縮ID `#7K3Q`）は廃止** した（2026-12-11）。内部のID（ULID）はDBの主キーとして残すが、画面には出さず、検索の対象にもしない（集計用のスプレッドシートにだけ載せる。§2.5）。
 - 性別は「男の子／女の子／選ばない」。**敬称とは連動させない**（女の子でも「くん」で呼ぶなど、呼び方は家庭ごとに違うため）。既定は「選ばない」。
 - **管理者は全お子さまを見られる**（2026-12-09）。管理画面（`/admin`）で、コーチ別の分類・検索（名前・会員番号・共有コード・コーチ名とメール）・最後のアセスメント・共有コード2種を確認できる。コーチ約300名・お子さま3,000〜10,000名を想定し、一覧は50名ずつのページに分ける（2026-12-10）。担当していないお子さまのレポートは **閲覧だけ**（PDF のダウンロードは可、Drive への保存はしない）。入力・レポートの作成などの書き込みは、管理者でも担当（membership）が要る（下の登録情報の修正・アーカイブ・復元・削除を除く）。直すときは管理画面で自分を担当に追加し、ふつうのコーチと同じ画面で行う。
 - 管理者は画面から **担当の追加・オーナー移譲・担当から外す** ができる（オーナーに連絡がつかないときのため）。
@@ -167,6 +167,11 @@
   - 保存は十数秒かかるため、待たせずに裏で続ける（2026-10-14）。レポート画面では紙面の上の帯で、ほかの画面へ移ったら画面右上のパネルで、段階（保護者向けPDF → コーチ向けPDF → Driveへ保存）と進み具合のバー・結果を示す。保存中に画面を閉じようとしたら確かめ、閉じて通信が切れてもサーバーは保存を最後まで行う。
   - 権限は **アプリが付けるのはオーナーのコーチ → 自分のコーチフォルダの閲覧者だけ**。SV・代行のコーチへの共有は、オーナーのコーチか全体管理者が Drive 上で行う。保存先フォルダの管理者は配下をすべて見られる。
   - お子さまのフォルダへのリンクは、取り込んだだけのコーチ（member）にも出し、「オーナーのフォルダにあるため、開けないときはオーナーか管理者に共有を頼んでください。」と添える。Drive 上で共有されていれば開け、無ければ Drive の画面でアクセスをリクエストしてもらう。担当していない管理者も、管理画面のお子さまの詳細から開ける（フォルダをそろえるだけで、お子さまの記録は書き換えないため）。
+- **完了したアセスメントと目標（COPM）を、集計用の Googleスプレッドシートへ毎晩2時に書き出す**（2026-12-24。PdM の依頼）。2,000〜3,000名分を SV が1件ずつ開かずに、目標の傾向・初回から高すぎる採点・コーチごとの偏りをつかみ、確認するレポートを選べるようにするため。分析ツール（Metabase など）を入れるまでのつなぎ。
+  - 書くタブは「アセスメント」（1回1行）・「目標（COPM）」（1目標1行）・「このシートについて」の3つで、毎回丸ごと書き直す。過去の回も載せ、何回目か・最新の回かで絞れるようにする。絞り込みや集計の条件は変わりやすいのでアプリに持たず、シートの別のタブで行ってもらう。CSV はスプレッドシートの機能で出す。
+  - 2つのタブに **アセスメントID**（タブどうしをつなぐ）と **お子さまID**（会員番号は兄弟で重なるため）を入れる。内部のIDは画面には出さない（§2.2）が、このシートだけは例外。
+  - お子さまの名前・目標のメモ・共有コードは載せない（共有コードの代わりに子どもページへのリンクを置く）。シートの共有はアプリでは管理しない。
+  - 列・設定・失敗したときの直し方は `docs/analytics-sheet.md`。
 - 引き継ぎシートもモックUIにはあるが実装不要。子どもの共有機能（共有コード）で代替する。
 
 ---
@@ -267,6 +272,8 @@ pnpm -r lint && pnpm -r typecheck
 | `APP_ENV`             | `local` / `staging` / `production`。開発用API（大量データ生成・一括削除）の有効判定に使う（§15.2）        |
 | `NON_PRODUCTION_TOOLS_ENABLED` | `true` かつ `APP_ENV` が `local` / `staging` のときだけ開発用APIを有効にする。本番では設定しない |
 | `DRIVE_ROOT_FOLDER_ID` | レポートPDFの保存先（共有ドライブ内のフォルダID）。`wrangler.toml` の `[vars]`（本番）と `[env.staging.vars]` に置き、本番と staging で別のフォルダにする（2026-12-11）。変えたら、その環境の D1 のフォルダの記録を消す（`docs/google-drive.md`） |
+| `ANALYTICS_SPREADSHEET_ID` | 集計用のスプレッドシートの ID（§2.5）。`wrangler.toml` に置き、本番と staging で分ける。空・鍵が無い環境では書き出さない。ローカルは `APP_ORIGIN` が `localhost` のときだけ書き出す（`.dev.vars` に無い値は本番の値になるので、本番のシートを上書きしないため） |
+| `APP_ORIGIN` | このツールの公開先の URL。定期実行にはリクエストが無いので、シートに載せるリンクを作るのに使う |
 | `ADMIN_USER_EMAILS` / `ADMIN_USER_IDS` | 管理者（§2.1）。カンマ区切り。lesson-admin の同名の値と同じにする。秘密情報ではないので `wrangler.toml` の `[vars]`（本番）と `[env.staging.vars]` に置く（いまはメールだけ）。ローカルは `.dev.vars` で上書きしなければ本番の値を使う |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | **Secret**。Drive に書き込むサービスアカウントの鍵（JSON）。`wrangler secret put` で入れ、リポジトリに置かない。`DRIVE_ROOT_FOLDER_ID` とそろったときだけ Drive へ保存する（ローカルは既定で保存しない）。手順は `docs/google-drive.md` |
 | `MAINTENANCE_TOKEN` | **Secret**。保守用API（`/api/maintenance/*`。Drive のフォルダをまとめて作る・サービス開始時の一括登録）のトークン。使うときだけ `wrangler secret put` で入れ、使い終わったら `wrangler secret delete` で消す。入っていない・32文字より短い間は保守用API が 404 を返す。手順は `docs/google-drive.md`・`docs/bulk-import.md` |
@@ -584,6 +591,7 @@ export interface ReportGenerator {
 | POST   | `/assessments/:id/report/drive` | `{ generatedAt, html }`（コーチ向けの紙面）を Browser Run で1回だけ読み込んで採寸し、保護者向け（コーチ用の紙面を除いたページ）とコーチ向け（全ページ）の2つのPDFにして、Drive のお子さまのフォルダへ保存する。membership のあるコーチなら誰でも可（保存先はオーナーのフォルダ）。確認（`generatedAt` がいまのレポートと違えば 409、Drive 未設定なら 404 など）を済ませたら、途中経過を NDJSON（`application/x-ndjson`）で1行ずつ返す：段階に入るたびに `{ type: 'step', step }`（`REPORT_DRIVE_STEPS`）、最後に `{ type: 'done', drive }` か `{ type: 'error', error }`。返し始めた後の失敗（PDF生成・Drive・PDF作成中のレポート更新）はステータスにできないので `error` の行で返す |
 | GET    | `/maintenance/drive-folders` | 保守用（`MAINTENANCE_TOKEN`。上記）。Drive のお子さまのフォルダが無いお子さま（アーカイブ中を除く）の人数 `{ missing }`。Drive 未設定なら 404 |
 | POST   | `/maintenance/drive-folders` | 保守用。`{ after?, limit? }`（`limit` は1〜25、既定10）。ID の順に `after` より後のフォルダの無いお子さまを `limit` 人まで、1人ずつ `ensureChildFolder` でそろえ、`{ results: { childId, ok, reason? }[], next, remaining, stopped }` を返す（名前は返さない）。作れなかったお子さまはとばして続け、設定の問題（`setup`）・混雑（`busy`）では止める（止めたお子さまは `next` に含めないので、同じ `next` で送り直せばそこからやり直す）。`remaining` が0になるまで `next` をたどって呼ぶ（`apps/api/scripts/backfill-drive-folders.mjs`） |
+| POST   | `/maintenance/analytics-sheet` | 保守用。集計用のスプレッドシートへ、夜の定期実行を待たずに書き出す（§2.5）。`{ assessments, goals, skipped }` の件数を返す。未設定なら 404 |
 | POST   | `/maintenance/coaches`      | 保守用。サービス開始時の一括登録（`docs/bulk-import.md`）。`{ dryRun, coaches: { id, email, displayName }[] }`（1回に50名まで。`id` はメニュー構築サイトの Supabase のユーザーID）。行ごとに `{ status: 'new'|'named'|'renamed'|'unchanged'|'error', error? }` を送った順に返す。無ければ表示名つきで作り、表示名の指定があれば登録済みのコーチ（本人が入れた表示名を含む）も上書きする。`displayName` が空欄なら変えない（新しいコーチ・表示名の無いコーチでは error）。同じメールアドレスのコーチが別の ID でいる行と、同じリクエストの中で ID かメールアドレスが重なる行も error（§2.1）。`dryRun` なら書き込まない |
 | POST   | `/maintenance/children`     | 保守用。`{ dryRun, actorEmail, children: CSV のセルの値[] }`（1回に20名まで。表記のゆれは `domain/bulk-import.ts` でそろえる）。`actorEmail` は管理者で一度ログインしたコーチ（違えば 400）。行ごとに `{ status: 'new'|'existing'|'error', childId?, memberNumber?, addedMembers, error? }` を返す。同じ会員番号・お名前のお子さまがいれば作らず（オーナーが違えば error）、足りない担当だけを足す。登録は `createChildByAdmin`、担当は `addMemberByAdmin`（記録つき）。Drive のフォルダは作らない（後で `/maintenance/drive-folders`） |
 
@@ -888,6 +896,11 @@ export interface ReportGenerator {
   - 非本番のシード・DB作り直しは Drive 上のフォルダを消さない（D1 の記録だけが消え、次の保存で新しいフォルダができる）。検証で溜まったフォルダは Drive 上で手動で消す。
   - 保存APIは確認を済ませたら `streamJsonLines`（`http/stream.ts`）で途中経過を返す。`Cache-Control: no-transform` で Cloudflare に圧縮させない（途中経過がまとめて届かないように）。保存の処理は `waitUntil` に渡し、画面を閉じて通信が切れても続ける（切断から30秒まで。途中で打ち切られると Drive に記録のないファイルが残りうるため）。
   - 段階ごとの所要時間（`launch` / `layout`（読み込み・フォント・採寸）/ `renderParent` / `renderCoach`（各PDFの書き出し）/ `folder` / `uploadParent` / `uploadCoach` / `total`、ミリ秒）を `report_drive_timing` イベントで記録する（ID と結果だけ。Web の進み具合の見込みを直すため）。返し始めた後の内部エラーは `logInternalError` で記録し、`error` の行で返す。
+- 集計用のスプレッドシート（`services/analytics-sheet.ts`・`services/google-sheets.ts`。2026-12-24）は、Worker の定期実行（`wrangler.toml` の `[triggers]`。UTC の 17:00）で書き出す。
+  - 値はレポートに反映した入力（`confirmedInputOf`）、目標の前回の採点はレポートと同じ `previousCopmScoresOf`（shared）で決める。列は `analytics-sheet.ts` の列の一覧（見出しと値の組）に足す。
+  - 200件ずつ読み、1,000行ずつ書く（Worker のメモリと Sheets API の枠のため）。先に消さずに上書きし、最後に余った行の値だけを消す（途中で失敗しても空にせず、集計用のタブの参照も壊さないため）。「このシートについて」の最終更新は、全部書き終えてから書く。
+  - 文言は `valueInputOption=RAW` で入れ、「=」で始まる入力を数式にしない。日付は日付の値で入れる。
+  - 認証・送り直しは Drive と共用（`createGoogleSender`）。読めない回はとばし、件数をシートとログ（`analytics_sheet_skipped`）に出す。結果は `analytics_sheet_exported`・`analytics_sheet_failed`。
 - 大量データ生成は `APP_ENV` が `local` / `staging` かつ `NON_PRODUCTION_TOOLS_ENABLED=true` のときだけ有効にする。本番では開発用APIを404にし、WebはAPIの機能情報を取得できたときだけ操作パネルを描画する。
 - 非本番シードは子ども・担当紐づき・アセスメント・レポートを全削除する一方、実ログイン由来のコーチ行と表示名を残す。`seed-coach-*@example.invalid` の背景コーチ15名だけを作り直す。`prev_assessment_id` は `RESTRICT` なので、先に `NULL` にしてから回を消す。
 - 非本番の作り直し（`pnpm --filter @papamo/api db:rebuild:local` / `db:rebuild:staging`）は本リポジトリのD1の全テーブルを `d1_migrations` ごと DROP し（`seeds/drop-all.sql`）、マイグレーションを最初から適用し直す。適用済みマイグレーションを書き換えたときは `db:migrate:*` では反映されない（ファイル名で適用済みと判定される）ため、これを使う。行だけ消すコマンドは作り直しで代替できるため持たない。テーブルを追加したら `drop-all.sql` にも足す（`seeds.test.ts` が消し残しを検出する）。対象は `local` / `staging` だけを受け付け、本番D1へ向かう引数は組み立てない。実行前にD1名を表示して y/N で確認し、stagingは `--confirm papamo-user-assessment-staging` も必須とする。確認のない非対話実行は中止する。
