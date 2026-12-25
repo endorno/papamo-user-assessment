@@ -25,14 +25,36 @@ const REMOVED_ELEMENTS: Record<ReportAudience, string> = {
   coach: '[data-print-hidden], script',
 };
 
+function readAsDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('画像を読み取れませんでした。'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** 画像をHTMLに埋め込む。PDFを作るサーバーのブラウザは、このサイトの画像を読みに行けないため。 */
+async function embedImage(image: HTMLImageElement) {
+  const source = image.getAttribute('src');
+  if (!source || source.startsWith('data:')) return;
+  const response = await fetch(source);
+  const blob = await response.blob();
+  // 無いファイルには SPA の index.html が 200 で返るため、種類も確かめる（図の抜けたPDFを保存しない）。
+  if (!response.ok || !blob.type.startsWith('image/')) throw new Error('レポートの図を読み込めませんでした。');
+  image.setAttribute('src', await readAsDataUrl(blob));
+}
+
 /**
  * 画面に表示しているレポートを、サーバーでそのままPDFにできる1枚のHTMLにまとめる。
  * CSS Modules のクラスは祖先要素のクラスに依存するため、シートだけでなくレポート全体を複製する。
+ * 複製とCSSの読み取りは最初の await より前に済ませる（待つ間にほかの画面へ移っても、呼んだときの紙面を使うため）。
  */
-export function buildReportHtml(root: HTMLElement, title: string, audience: ReportAudience) {
+export async function buildReportHtml(root: HTMLElement, title: string, audience: ReportAudience) {
   const clone = root.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(REMOVED_ELEMENTS[audience]).forEach((element) => element.remove());
   const { rules, links } = collectStyles(root.ownerDocument);
+  await Promise.all(Array.from(clone.querySelectorAll('img'), embedImage));
   const linkTags = links.map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`).join('');
   // CSS の文字列に </style> が含まれていても、style 要素が途中で閉じないようにする。
   const css = rules.join('\n').replace(/<\/style/gi, '<\\/style');

@@ -207,6 +207,18 @@ describe('レポート', () => {
     expect(screen.queryByText(/6か月成長ロードマップ/)).not.toBeInTheDocument();
   });
 
+  it('どのレポートでも、最後の紙面に付録の図を付ける（保護者向けPDFにも入る）', async () => {
+    for (const current of [firstReport, report]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report: current, childId: 'child-1', memberNumber: 'CR12345', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+      renderReportPage();
+      const appendix = await screen.findByRole('region', { name: '付録' });
+      expect(within(appendix).getByRole('img', { name: /成長とともに変わる 学校・生活で求められる力/ })).toBeInTheDocument();
+      expect(appendix).not.toHaveAttribute('data-coach-only');
+      expect([...document.querySelectorAll('.sheet')].at(-1)).toBe(appendix);
+      cleanup();
+    }
+  });
+
   it('比較レポートも同じ2枚構成で、前回との差を添える', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ report, childId: 'child-1', memberNumber: 'CR12345', assessmentId: 'assessment-1', hasUnreportedChanges: false, readOnly: false, drive: null, access: 'member' }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
     renderReportPage();
@@ -414,6 +426,9 @@ describe('レポート', () => {
     // 画面の本体の紙面をそのまま送り、操作ボタンやコーチ向けの紙面、暫定の目印など保護者に渡さないものは含めない。
     expect(html).toContain('はるとくんのスコア');
     expect(html).toContain('発達ピラミッドから見る、育てるべき領域');
+    // 付録の図は、サーバーが読みに行かずに済むよう埋め込む。
+    expect(html).toContain('src="data:image/svg+xml;base64,');
+    expect(html).not.toContain('development-map.svg');
     expect(html).not.toContain('方針とメニューの方向性');
     expect(html).not.toContain('観察された様子・つまずき方');
     expect(html).not.toContain('ここからは本体');
@@ -629,6 +644,7 @@ describe('レポート', () => {
 
   it('PDFを作れなかったときは理由と再試行を通知する', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (isAppendixImage(input)) return appendixImageResponse();
       if (String(input).endsWith('/report/pdf')) {
         return new Response(JSON.stringify({ error: { code: 'internal', message: 'PDFを作成できませんでした。少し待ってからもう一度お試しください。' } }), { status: 500, headers: { 'Content-Type': 'application/json' } });
       }
@@ -697,6 +713,7 @@ function stubDrive({ upToDate, replies = [] }: { upToDate: boolean; replies?: Dr
   const driveRequests: DriveRequestBody[] = [];
   const pending = [...replies];
   const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async (input, init) => {
+    if (isAppendixImage(input)) return appendixImageResponse();
     if (String(input).endsWith('/report/drive')) {
       driveRequests.push(JSON.parse(String(init?.body)) as DriveRequestBody);
       const reply = pending.shift() ?? { lines: SUCCESS_LINES };
@@ -710,6 +727,15 @@ function stubDrive({ upToDate, replies = [] }: { upToDate: boolean; replies?: Dr
   return { fetchMock, driveRequests };
 }
 
+function isAppendixImage(input: RequestInfo | URL) {
+  return String(input).endsWith('.svg');
+}
+
+/** 付録の図の応答。jsdom の FileReader は Node の Response が返す Blob を受け付けないため、jsdom の Blob で返す。 */
+function appendixImageResponse() {
+  return { ok: true, blob: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }) } as Response;
+}
+
 function renderReportPage() {
   return renderWithProviders(<ReportPage />, { route: '/reports/assessment-1', path: '/reports/:id' });
 }
@@ -717,6 +743,7 @@ function renderReportPage() {
 /** PDF生成APIとファイル保存を差し替え、送ったHTMLと保存したファイル名を確かめられるようにする。 */
 function stubPdfDownload() {
   const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async (input) => {
+    if (isAppendixImage(input)) return appendixImageResponse();
     if (String(input).endsWith('/report/pdf')) {
       return new Response('%PDF-1.7', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
     }

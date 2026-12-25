@@ -16,6 +16,7 @@ import {
   type ReportDrive,
   type TuningKey,
 } from '@papamo/shared';
+import developmentMapUrl from '../assets/development-map.svg';
 import { ApiClientError, apiRequest, apiRequestBlob } from '../api/client';
 import { useDriveSave, type DriveSaveTask } from '../app/DriveSaveContext';
 import { useAuth } from '../auth/SupabaseAuthProvider';
@@ -254,7 +255,7 @@ export function ReportPage() {
       childId,
       label: `${report.header.childName}${honorificLabel(report.header.honorific)} 第${report.header.seqNo}回`,
       generatedAt: report.generatedAt,
-      buildHtml: () => {
+      buildHtml: async () => {
         const sheets = documentRef.current;
         if (!sheets) throw new Error('レポートの紙面がありません。');
         return buildReportHtml(sheets, fileTitle('coach'), 'coach');
@@ -277,7 +278,7 @@ export function ReportPage() {
     try {
       const pdf = await apiRequestBlob(`/assessments/${id}/report/pdf`, session, {
         method: 'POST',
-        body: JSON.stringify({ html: buildReportHtml(documentRef.current, title, audience) }),
+        body: JSON.stringify({ html: await buildReportHtml(documentRef.current, title, audience) }),
       });
       saveBlob(pdf, `${title}.pdf`);
     } catch (caught) {
@@ -615,6 +616,10 @@ export function ReportPage() {
             </div>
           </section>
 
+          {/* 付録：どのお子さまにも同じ図を最後に付ける。図だけで1ページの資料になっているので、タブ・枠・フッターは付けない。 */}
+          <section className={`sheet ${styles.appendixSheet}`} aria-label="付録">
+            <img src={developmentMapUrl} width={1448} height={2048} alt="付録：成長とともに変わる 学校・生活で求められる力。年少から高校生までの学年ごとに、学校・生活で起こる変化、難しさを感じることがある場面、育てておきたい力・経験をまとめた表です。" />
+          </section>
         </div>
       </main>
     </div>

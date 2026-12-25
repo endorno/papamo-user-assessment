@@ -18,7 +18,7 @@ export interface DriveSaveRequest {
   /** 画面に表示したレポートの版。 */
   generatedAt: string;
   /** コーチ向け（コーチ用の紙面＋本体）のHTML。保護者向けはサーバーが同じ紙面から切り出す。組み立てが重いので、実際に保存を始めるときだけ呼ぶ。 */
-  buildHtml: () => string;
+  buildHtml: () => Promise<string>;
 }
 
 export interface DriveSaveTask {
@@ -99,7 +99,7 @@ export function DriveSaveProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let finished = false;
       try {
-        const html = request.buildHtml();
+        const html = await request.buildHtml();
         await apiRequestLines(`/assessments/${assessmentId}/report/drive`, session, {
           method: 'POST',
           body: JSON.stringify({ generatedAt: request.generatedAt, html }),

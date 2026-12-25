@@ -1604,6 +1604,17 @@
   overflow-wrap: anywhere;
 }
 
+/* 付録の図。幅いっぱいでPDFの1ページにちょうど収まる縦横比（A4）なので、余白や枠を足さない。 */
+.reportPage :global(.sheet).appendixSheet {
+  min-height: 0;
+}
+
+.appendixSheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 /* PDFで紙面が次のページに分かれたとき、分けた側の見出しに添える（report-pdf-layout.ts）。 */
 .continuedMark {
   margin-left: 6px;
