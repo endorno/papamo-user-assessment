@@ -1955,12 +1955,6 @@
   font-size: 0.82rem;
 }
 
-.riskDisclaimer {
-  display: block;
-  color: var(--mute);
-  font-size: 0.7rem;
-}
-
 .reportBoxGreen {
   border-color: #b9d8cf;
   background: var(--green-soft);
@@ -2187,86 +2181,6 @@
   background: #fdf3c7;
   font-size: 0.68rem;
   vertical-align: middle;
-}
-
-/* --- レポート2枚目：続いた場合に起こりうること・学年が上がると --- */
-
-.riskCard {
-  margin-top: 14px;
-  padding: 10px 14px;
-  border: 1px solid var(--report-risk-line);
-  border-radius: 10px;
-  background: var(--report-risk-bg);
-}
-
-.riskCard h2,
-.gradeOutlook h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  color: var(--red);
-  font-size: 0.96rem;
-}
-
-.riskCard ul {
-  color: var(--ink2);
-  font-size: 0.82rem;
-}
-
-/* 測定の裏づけ。学年の目安より到達が低い種目。 */
-.riskEvidence {
-  margin-top: 8px;
-}
-
-.riskEvidence h3 {
-  margin: 0;
-  color: var(--red);
-  font-size: 0.88rem;
-}
-
-.reportPage :global(.sheet) .riskEvidence p {
-  margin: 4px 0 0;
-  color: var(--ink2);
-  font-size: 0.8rem;
-}
-
-
-.gradeOutlook {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--report-risk-line);
-}
-
-.gradeOutlook h3 {
-  font-size: 0.88rem;
-}
-
-.reportPage :global(.sheet) .gradeOutlook ul {
-  padding-left: 0;
-  list-style: none;
-}
-
-.gradeBadge {
-  display: inline-block;
-  margin: 0 4px 0 8px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--red);
-  color: #fff;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
-.gradeOutlook p {
-  margin: 6px 0 0;
-  color: var(--ink2);
-  font-size: 0.8rem;
-}
-
-.riskCard .riskDisclaimer {
-  margin-top: 8px;
 }
 
 /* --- レポート2枚目：次回の振り返りスケジュール --- */

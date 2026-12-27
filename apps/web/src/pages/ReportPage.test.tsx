@@ -145,7 +145,6 @@ describe('レポート', () => {
       '最重要にすべき領域',
       'ご家族・本人の目標',
       '困りごとの背景にありそうな力',
-      '今の困りごとが続いた場合に起こりうること',
       '次回の振り返りスケジュール',
     ]);
 
@@ -191,12 +190,10 @@ describe('レポート', () => {
       '🧍姿勢がすぐ崩れる／机に伏せる・寝転がる自分の体の位置と力加減をつかむ力ボディイメージ',
     ]);
 
-    // 測定の裏づけ（学年の目安より下の種目）と、1つ先の段階でお困りごとのカテゴリに合う懸念。
-    const risk = within(sheet).getByRole('region', { name: /今の困りごとが続いた場合に起こりうること/ });
-    expect(risk).toHaveTextContent('測定の裏づけ小学1年生の目安と比べて、到達が低めの種目があります：ラインウォーク Lv5/30（目安 Lv10ごろ）／お手玉キャッチ Lv5/30（目安 Lv10ごろ）／グーパータッチ Lv5/30（目安 Lv10ごろ）');
-    expect(risk).toHaveTextContent('小2ごろ約1学年先（自己効力感の形成）「自分はできる」という自信を育てる時期です。このまま土台が細いままだと、忘れ物が増えるといったことが起きやすくなります。');
-    expect(risk).not.toHaveTextContent('小4ごろ');
-    expect(risk).toHaveTextContent('必ずこうなるという意味ではありません。');
+    // 「今の困りごとが続いた場合に起こりうること」は初期リリースでは出さない。データ（risks）があっても表示しない。
+    expect(firstReport.risks).not.toBeNull();
+    expect(sheet).not.toHaveTextContent('続いた場合に起こりうること');
+    expect(sheet).not.toHaveTextContent('測定の裏づけ');
 
     const schedule = within(sheet).getByRole('region', { name: '次回の振り返りスケジュール' });
     expect(schedule).toHaveTextContent('3か月レビュー2026年9月1日ごろ');

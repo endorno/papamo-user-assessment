@@ -4,7 +4,6 @@ import { Link, useLocation, useParams } from 'react-router';
 import {
   REPORT_DISCLAIMER,
   REPORT_TITLE,
-  RISK_DISCLAIMER,
   goalsByImportance,
   isNextCopmGoal,
   pyramidSourceOf,
@@ -143,11 +142,6 @@ function CopmScore({ score, previous, delta }: { score: number; previous: number
       {previous === undefined ? null : <small>前回 {previous}</small>}
     </>
   );
-}
-
-/** 学年ラダーの「求められる力」を、「〜時期です。」で終わる一文にする。 */
-function stageDemandSentence(demand: string) {
-  return demand.endsWith('時期') ? `${demand}です。` : `${demand}が求められる時期です。`;
 }
 
 /**
@@ -569,36 +563,6 @@ export function ReportPage() {
                     </table>
                   </div>
                 </>
-              ) : null}
-              {report.risks ? (
-                <section className={styles.riskCard} aria-labelledby="risk-title">
-                  <h2 id="risk-title">今の困りごとが続いた場合に起こりうること</h2>
-                  {report.risks.evidence.length ? (
-                    <div className={styles.riskEvidence}>
-                      <h3>測定の裏づけ</h3>
-                      <p>
-                        {report.header.grade}の目安と比べて、到達が低めの種目があります：
-                        {report.risks.evidence.map((item, index) => (
-                          <span key={item.key}>{index ? '／' : null}<strong>{item.name}</strong> Lv{item.lv}/{item.maxLv}（目安 Lv{item.expectedLv}ごろ）</span>
-                        ))}
-                      </p>
-                    </div>
-                  ) : null}
-                  {report.risks.stages.length ? (
-                    <div className={styles.gradeOutlook}>
-                      <h3>学年が上がると、こう変わっていきます</h3>
-                      <ul>
-                        {report.risks.stages.map((stage) => (
-                          <li key={stage.label}>
-                            <strong>{stage.label}ごろ</strong><span className={styles.gradeBadge}>約{stage.gradesAhead}学年先</span>（{stage.theme}）
-                            <p>{stageDemandSentence(stage.demand)}このまま土台が細いままだと、{stage.concerns.join('、')}といったことが起きやすくなります。</p>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  <small className={styles.riskDisclaimer}>※ {RISK_DISCLAIMER}</small>
-                </section>
               ) : null}
 
               {/* 日付は実施日から3か月・6か月後の目安。予定を決めたものではないので「ごろ」と書き、曜日は付けない。
